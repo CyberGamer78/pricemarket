@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { APP_NAME } from '../../shared/brand';
 
 interface BrandLogoProps {
@@ -12,9 +11,8 @@ export function BrandLogo({
   showWordmark = true,
   className = '',
 }: BrandLogoProps) {
-  const gradId = useId();
   const dimensions =
-    size === 'xl' ? 'w-16 h-16 sm:w-20 sm:h-20' : size === 'md' ? 'w-9 h-9' : 'w-6 h-6';
+    size === 'xl' ? 'w-16 h-16 sm:w-20 sm:h-20 rounded-xl' : size === 'md' ? 'w-9 h-9 rounded-lg' : 'w-6 h-6 rounded-md';
 
   const textSize =
     size === 'xl'
@@ -25,55 +23,12 @@ export function BrandLogo({
 
   return (
     <div className={`inline-flex items-center gap-3 select-none ${className}`}>
-      <svg
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={`${dimensions} shrink-0`}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={gradId} x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#10B981" />
-            <stop offset="55%" stopColor="#0EA5E9" />
-            <stop offset="100%" stopColor="#F59E0B" />
-          </linearGradient>
-        </defs>
-
-        {/* Chamfered outer precision bezel */}
-        <path
-          d="M16 4H48L60 16V48L48 60H16L4 48V16L16 4Z"
-          className="fill-slate-900 dark:fill-[#000000]"
-          stroke={`url(#${gradId})`}
-          strokeWidth="2.5"
-        />
-
-        {/* Subtle inner baseline grid */}
-        <path
-          d="M14 44H50"
-          stroke="currentColor"
-          strokeOpacity="0.18"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-
-        {/* Bearish candle (left) */}
-        <line x1="21" y1="24" x2="21" y2="45" stroke="#EF4444" strokeWidth="2.2" strokeLinecap="round" />
-        <rect x="17.5" y="28" width="7" height="11" rx="1.5" fill="#EF4444" />
-
-        {/* Bullish primary candle + stylized ₹ bars integrated into stem */}
-        <line x1="34" y1="14" x2="34" y2="44" stroke="#10B981" strokeWidth="2.4" strokeLinecap="round" />
-        <rect x="30" y="19" width="8" height="17" rx="1.75" fill="#10B981" />
-
-        {/* Stylized Rupee-inspired rising step & crossbars */}
-        <path
-          d="M42 20H50M42 26H49.5M42 20C45.5 20 47 22 47 23.5C47 25 45.5 26 42 26L49 38"
-          stroke="#F59E0B"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <img
+        src="/assets/aistudio/image_1e044421.png"
+        alt={showWordmark ? '' : APP_NAME}
+        aria-hidden={showWordmark ? true : undefined}
+        className={`${dimensions} shrink-0 object-cover border border-slate-200/80 dark:border-neutral-800`}
+      />
 
       {showWordmark && (
         <span
@@ -83,7 +38,6 @@ export function BrandLogo({
           ChartBazaa<span className="text-amber-500 dark:text-amber-400">₹</span>
         </span>
       )}
-      {!showWordmark && <span className="sr-only">{APP_NAME}</span>}
     </div>
   );
 }
