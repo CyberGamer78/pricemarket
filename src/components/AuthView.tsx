@@ -25,6 +25,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
 
   const [forgotStep, setForgotStep] = useState<'request' | 'verify'>('request');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -65,7 +66,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
 
     setSubmitting(true);
     try {
-      const res = await loginWithEmail(email.trim(), password);
+      const res = await loginWithEmail(email.trim(), password, rememberMe);
       onSuccess(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to sign in right now.');
@@ -315,6 +316,25 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="login-remember-me"
+                  className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-neutral-300 cursor-pointer select-none"
+                >
+                  <input
+                    id="login-remember-me"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 dark:border-neutral-700 bg-slate-50 dark:bg-[#000000] accent-sky-500 cursor-pointer"
+                  />
+                  <span>Remember me</span>
+                </label>
+                <span className="text-[11px] text-slate-400 dark:text-neutral-500">
+                  Keep signed in 30 days
+                </span>
               </div>
 
               <button

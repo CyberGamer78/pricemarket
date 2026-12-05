@@ -1,6 +1,7 @@
 import {
   Activity,
   Bell,
+  Briefcase,
   LogOut,
   Moon,
   Redo2,
@@ -10,7 +11,8 @@ import {
   Sun,
   Undo2,
 } from 'lucide-react';
-import { TIMEFRAMES, type InstrumentMeta, type Timeframe } from '../types/chart';
+import { getCurrencySymbol } from '../lib/currency';
+import { TIMEFRAMES, type InstrumentMeta, type PaperCurrency, type Timeframe } from '../types/chart';
 import { BrandLogo } from './BrandLogo';
 
 interface TopToolbarProps {
@@ -28,9 +30,12 @@ interface TopToolbarProps {
   activeIndicatorCount: number;
   activeAlertCount: number;
   replayActive: boolean;
+  paperCurrency: PaperCurrency;
+  paperPositionCount: number;
   onOpenIndicators: () => void;
   onOpenAlerts: () => void;
   onToggleReplay: () => void;
+  onOpenPaper: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onOpenSearch: () => void;
@@ -77,9 +82,12 @@ export function TopToolbar({
   activeIndicatorCount,
   activeAlertCount,
   replayActive,
+  paperCurrency,
+  paperPositionCount,
   onOpenIndicators,
   onOpenAlerts,
   onToggleReplay,
+  onOpenPaper,
   onUndo,
   onRedo,
   onOpenSearch,
@@ -215,6 +223,25 @@ export function TopToolbar({
             >
               <Rewind className="w-3.5 h-3.5 shrink-0" />
               <span>Replay</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenPaper}
+              title={`Paper Trading (${paperCurrency})`}
+              className={`h-9 px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                paperPositionCount > 0
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-neutral-200 hover:border-slate-300 dark:hover:border-neutral-700'
+              }`}
+            >
+              <Briefcase className="w-3.5 h-3.5 shrink-0" />
+              <span>Paper {getCurrencySymbol(paperCurrency)}</span>
+              {paperPositionCount > 0 && (
+                <span className="font-mono-tabular text-[11px] opacity-80">
+                  {paperPositionCount}
+                </span>
+              )}
             </button>
 
             <div className="h-4 w-px bg-slate-200 dark:bg-neutral-800 mx-0.5 shrink-0" aria-hidden="true" />
@@ -381,6 +408,22 @@ export function TopToolbar({
           >
             <Rewind className="w-3.5 h-3.5 shrink-0" />
             <span>Replay</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPaper}
+            className={`h-8 px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              paperPositionCount > 0
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-neutral-200'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+            <span>Paper {getCurrencySymbol(paperCurrency)}</span>
+            {paperPositionCount > 0 && (
+              <span className="font-mono-tabular text-[11px]">{paperPositionCount}</span>
+            )}
           </button>
 
           <button

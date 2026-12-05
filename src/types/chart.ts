@@ -53,10 +53,13 @@ export interface AuthUser {
   email: string;
 }
 
+export type PaperCurrency = 'INR' | 'USD';
+
 export interface UserPreferences {
   lastSymbol: string;
   lastInterval: Timeframe;
   theme: 'dark' | 'light';
+  paperCurrency?: PaperCurrency;
   indicators?: Array<{
     instanceId: string;
     indicatorId: string;
@@ -92,4 +95,46 @@ export interface AuthSuccessResponse {
   token: string;
   user: AuthUser;
   preferences: UserPreferences;
+}
+
+export type PaperOrderSide = 'buy' | 'sell';
+export type PaperOrderType = 'market' | 'limit';
+export type PaperOrderStatus = 'open' | 'filled' | 'cancelled';
+
+export interface PaperPosition {
+  symbol: string;
+  side: 'long' | 'short';
+  quantity: number;
+  avgPrice: number;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  openedAt: string;
+}
+
+export interface PaperOrder {
+  id: string;
+  currency: PaperCurrency;
+  symbol: string;
+  side: PaperOrderSide;
+  orderType: PaperOrderType;
+  quantity: number;
+  requestedPrice: number;
+  filledPrice: number | null;
+  status: PaperOrderStatus;
+  realizedPnl: number;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  note?: string;
+  createdAt: string;
+  filledAt: string | null;
+}
+
+export interface PaperAccountState {
+  currency: PaperCurrency;
+  initialBalance: number;
+  cashBalance: number;
+  realizedPnl: number;
+  positions: PaperPosition[];
+  orders: PaperOrder[];
+  updatedAt: string;
 }

@@ -38,7 +38,14 @@ import type {
 } from '../drawings/types';
 import { getIndicatorPlugin } from '../indicators/registry';
 import type { ActiveIndicatorConfig, IndicatorResult } from '../indicators/types';
-import type { CandleBar, InstrumentMeta, PriceAlert, Timeframe } from '../types/chart';
+import type {
+  CandleBar,
+  InstrumentMeta,
+  PaperOrder,
+  PaperPosition,
+  PriceAlert,
+  Timeframe,
+} from '../types/chart';
 import { DrawingInspector } from './DrawingInspector';
 
 interface PriceChartProps {
@@ -57,6 +64,8 @@ interface PriceChartProps {
   hideAllDrawings: boolean;
   activeIndicators: ActiveIndicatorConfig[];
   symbolAlerts: PriceAlert[];
+  paperPosition?: PaperPosition | null;
+  paperOpenOrders?: PaperOrder[];
   replayActive: boolean;
   replayPickingStartBar: boolean;
   onEditIndicator: (instanceId: string) => void;
@@ -217,6 +226,8 @@ export function PriceChart({
   hideAllDrawings,
   activeIndicators,
   symbolAlerts,
+  paperPosition = null,
+  paperOpenOrders = [],
   replayActive,
   replayPickingStartBar,
   onEditIndicator,
@@ -241,6 +252,7 @@ export function PriceChart({
   const indicatorHandlesRef = useRef<IndicatorSeriesHandle[]>([]);
   const indicatorStructKeyRef = useRef<string>('');
   const alertPriceLinesRef = useRef<IPriceLine[]>([]);
+  const paperPriceLinesRef = useRef<IPriceLine[]>([]);
   const prevFitKeyRef = useRef<string>('');
   const prevReplayRef = useRef<boolean>(false);
 
@@ -524,6 +536,7 @@ export function PriceChart({
       indicatorHandlesRef.current = [];
       indicatorStructKeyRef.current = '';
       alertPriceLinesRef.current = [];
+      paperPriceLinesRef.current = [];
     };
   }, [scheduleRedraw]);
 
@@ -855,6 +868,72 @@ export function PriceChart({
       alertPriceLinesRef.current.push(line);
     }
   }, [symbolAlerts]);
+
+  // Render active Paper Trading position (entry, SL, TP) and open limit orders on the candlestick series
+  useEffect(() => {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries) return;
+
+    for (const pl of paperPriceLinesRef.current) {
+      try {
+        candleSeries.removePriceLine(pl);
+      } catch {
+        // ignore if already removed
+      }
+    }
+    paperPriceLinesRef.current = [];
+
+    if (paperPosition) {
+      paperPriceLinesRef.current.push(
+        candleSeries.createPriceLine({
+          price: paperPosition.avgPrice,
+          color: paperPosition.side === 'long' ? '#10B981' : '#EF4444',
+          lineWidth: 1,
+          lineStyle: LineStyle.Solid,
+          axisLabelVisible: true,
+          title: `${paperPosition.side === 'long' ? 'Long' : 'Short'} ${paperPosition.quantity}`,
+        })
+      );
+      if (paperPosition.stopLoss !== null) {
+        paperPriceLinesRef.current.push(
+          candleSeries.createPriceLine({
+            price: paperPosition.stopLoss,
+            color: '#F43F5E',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: 'SL',
+          })
+        );
+      }
+      if (paperPosition.takeProfit !== null) {
+        paperPriceLinesRef.current.push(
+          candleSeries.createPriceLine({
+            price: paperPosition.takeProfit,
+            color: '#22C55E',
+            lineWidth: 1,
+            lineStyle: LineStyle.Dashed,
+            axisLabelVisible: true,
+            title: 'TP',
+          })
+        );
+      }
+    }
+
+    for (const order of paperOpenOrders) {
+      if (order.status !== 'open') continue;
+      paperPriceLinesRef.current.push(
+        candleSeries.createPriceLine({
+          price: order.requestedPrice,
+          color: '#38BDF8',
+          lineWidth: 1,
+          lineStyle: LineStyle.Dotted,
+          axisLabelVisible: true,
+          title: `${order.side === 'buy' ? 'Buy' : 'Sell'} Limit ${order.quantity}`,
+        })
+      );
+    }
+  }, [paperPosition, paperOpenOrders]);
 
   useEffect(() => {
     scheduleRedraw();

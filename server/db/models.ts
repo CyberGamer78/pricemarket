@@ -155,6 +155,7 @@ export interface UserPreferencesDocument {
   lastSymbol: string;
   lastInterval: string;
   theme: 'dark' | 'light';
+  paperCurrency: 'INR' | 'USD';
   indicators: StoredIndicatorDoc[];
   updatedAt: Date;
 }
@@ -165,6 +166,7 @@ const userPreferencesSchema = new Schema<UserPreferencesDocument>(
     lastSymbol: { type: String, required: true, default: '^NSEI' },
     lastInterval: { type: String, required: true, default: '1d' },
     theme: { type: String, enum: ['dark', 'light'], required: true, default: 'dark' },
+    paperCurrency: { type: String, enum: ['INR', 'USD'], required: true, default: 'INR' },
     indicators: [
       {
         _id: false,
@@ -321,4 +323,109 @@ alertSchema.index({ userId: 1, symbol: 1 });
 export const AlertModel =
   (mongoose.models.Alert as mongoose.Model<AlertDocument> | undefined) ||
   mongoose.model<AlertDocument>('Alert', alertSchema);
+
+export interface PaperPositionDoc {
+  symbol: string;
+  side: 'long' | 'short';
+  quantity: number;
+  avgPrice: number;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  openedAt: Date;
+}
+
+export interface PaperAccountDocument {
+  _id: mongoose.Types.ObjectId;
+  userId: string;
+  currency: 'INR' | 'USD';
+  initialBalance: number;
+  cashBalance: number;
+  realizedPnl: number;
+  positions: PaperPositionDoc[];
+  updatedAt: Date;
+}
+
+const paperAccountSchema = new Schema<PaperAccountDocument>(
+  {
+    userId: { type: String, required: true },
+    currency: { type: String, enum: ['INR', 'USD'], required: true },
+    initialBalance: { type: Number, required: true },
+    cashBalance: { type: Number, required: true },
+    realizedPnl: { type: Number, required: true, default: 0 },
+    positions: [
+      {
+        _id: false,
+        symbol: { type: String, required: true, trim: true, uppercase: true },
+        side: { type: String, enum: ['long', 'short'], required: true },
+        quantity: { type: Number, required: true },
+        avgPrice: { type: Number, required: true },
+        stopLoss: { type: Number, default: null },
+        takeProfit: { type: Number, default: null },
+        openedAt: { type: Date, required: true, default: () => new Date() },
+      },
+    ],
+    updatedAt: { type: Date, required: true, default: () => new Date() },
+  },
+  {
+    versionKey: false,
+    collection: 'paper_accounts',
+  }
+);
+
+paperAccountSchema.index({ userId: 1, currency: 1 }, { unique: true });
+
+export const PaperAccountModel =
+  (mongoose.models.PaperAccount as mongoose.Model<PaperAccountDocument> | undefined) ||
+  mongoose.model<PaperAccountDocument>('PaperAccount', paperAccountSchema);
+
+export interface PaperOrderDocument {
+  _id: mongoose.Types.ObjectId;
+  userId: string;
+  currency: 'INR' | 'USD';
+  symbol: string;
+  side: 'buy' | 'sell';
+  orderType: 'market' | 'limit';
+  quantity: number;
+  requestedPrice: number;
+  filledPrice?: number | null;
+  status: 'open' | 'filled' | 'cancelled';
+  realizedPnl: number;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  note?: string;
+  filledAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const paperOrderSchema = new Schema<PaperOrderDocument>(
+  {
+    userId: { type: String, required: true, index: true },
+    currency: { type: String, enum: ['INR', 'USD'], required: true },
+    symbol: { type: String, required: true, trim: true, uppercase: true },
+    side: { type: String, enum: ['buy', 'sell'], required: true },
+    orderType: { type: String, enum: ['market', 'limit'], required: true },
+    quantity: { type: Number, required: true },
+    requestedPrice: { type: Number, required: true },
+    filledPrice: { type: Number, default: null },
+    status: { type: String, enum: ['open', 'filled', 'cancelled'], required: true },
+    realizedPnl: { type: Number, required: true, default: 0 },
+    stopLoss: { type: Number, default: null },
+    takeProfit: { type: Number, default: null },
+    note: { type: String, trim: true },
+    filledAt: { type: Date, default: null },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+    collection: 'paper_orders',
+  }
+);
+
+paperOrderSchema.index({ userId: 1, currency: 1, createdAt: -1 });
+
+export const PaperOrderModel =
+  (mongoose.models.PaperOrder as mongoose.Model<PaperOrderDocument> | undefined) ||
+  mongoose.model<PaperOrderDocument>('PaperOrder', paperOrderSchema);
+
 

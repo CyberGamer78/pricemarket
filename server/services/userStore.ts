@@ -14,6 +14,9 @@ export const USER_RESOURCE_LIMITS = {
   maxWatchlistItems: 100,
   maxAlerts: 100,
   maxIndicators: 12,
+  maxPaperPositions: 50,
+  maxPaperOpenOrders: 100,
+  maxPaperOrdersStored: 500,
 } as const;
 
 export class UserQuotaError extends Error {
@@ -64,6 +67,7 @@ export interface UserPreferences {
   lastSymbol: string;
   lastInterval: string;
   theme: 'dark' | 'light';
+  paperCurrency: 'INR' | 'USD';
   indicators: StoredIndicatorConfig[];
 }
 
@@ -71,6 +75,7 @@ const DEFAULT_PREFS: UserPreferences = {
   lastSymbol: '^NSEI',
   lastInterval: '1d',
   theme: 'dark',
+  paperCurrency: 'INR',
   indicators: [],
 };
 
@@ -332,6 +337,7 @@ export async function getUserPreferences(userId: string): Promise<UserPreference
       lastSymbol: doc.lastSymbol,
       lastInterval: doc.lastInterval,
       theme: doc.theme === 'light' ? 'light' : 'dark',
+      paperCurrency: doc.paperCurrency === 'USD' ? 'USD' : 'INR',
       indicators: Array.isArray(doc.indicators) ? doc.indicators : [],
     };
   }
@@ -348,6 +354,7 @@ export async function saveUserPreferences(
     lastSymbol: partial.lastSymbol ?? current.lastSymbol,
     lastInterval: partial.lastInterval ?? current.lastInterval,
     theme: partial.theme ?? current.theme,
+    paperCurrency: partial.paperCurrency ?? current.paperCurrency,
     indicators: partial.indicators ?? current.indicators,
   };
 
@@ -359,6 +366,7 @@ export async function saveUserPreferences(
           lastSymbol: next.lastSymbol,
           lastInterval: next.lastInterval,
           theme: next.theme,
+          paperCurrency: next.paperCurrency,
           indicators: next.indicators,
           updatedAt: new Date(),
         },

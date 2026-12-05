@@ -7,6 +7,7 @@ import {
   handleAuthStatus,
   handleForgotPassword,
   handleLogin,
+  handleLogout,
   handleResetPassword,
   handleSignup,
   requireAuth,
@@ -39,6 +40,20 @@ import {
   saveUserPreferences,
   type StoredIndicatorConfig,
 } from './server/services/userStore.ts';
+import {
+  PaperTradeError,
+  cancelPaperOrderForUser,
+  closePaperPositionForUser,
+  fillLimitOrderForUser,
+  getPaperState,
+  isValidPaperCurrency,
+  isValidPaperOrderType,
+  isValidPaperSide,
+  placePaperOrder,
+  resetPaperAccountForUser,
+  updatePositionProtectionForUser,
+  type PaperCurrency,
+} from './server/services/paperStore.ts';
 import {
   isAllowedSymbolFormat,
   isValidTimeframe,
@@ -129,6 +144,10 @@ async function startServer(): Promise<void> {
     });
   });
 
+  app.post('/api/auth/logout', (req, res) => {
+    handleLogout(req, res);
+  });
+
   app.post('/api/auth/forgot-password', (req, res) => {
     void handleForgotPassword(req, res).catch((err) => {
       console.error('[auth/forgot-password]', err);
@@ -162,6 +181,7 @@ async function startServer(): Promise<void> {
       lastSymbol?: string;
       lastInterval?: string;
       theme?: 'dark' | 'light';
+      paperCurrency?: 'INR' | 'USD';
       indicators?: StoredIndicatorConfig[];
     } = {};
 
@@ -184,6 +204,10 @@ async function startServer(): Promise<void> {
 
     if (req.body?.theme === 'dark' || req.body?.theme === 'light') {
       updates.theme = req.body.theme;
+    }
+
+    if (req.body?.paperCurrency === 'INR' || req.body?.paperCurrency === 'USD') {
+      updates.paperCurrency = req.body.paperCurrency;
     }
 
     if (Array.isArray(req.body?.indicators)) {
@@ -408,6 +432,315 @@ async function startServer(): Promise<void> {
       return;
     }
     res.json({ ok: true });
+  });
+
+  app.get('/api/paper', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.query.currency === 'string' ? req.query.currency.toUpperCase() : 'INR';
+    const currency: PaperCurrency = isValidPaperCurrency(rawCurrency) ? rawCurrency : 'INR';
+    const account = await getPaperState(req.user.id, currency);
+    res.json({ account });
+  });
+
+  app.post('/api/paper/orders', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+
+    const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+
+    const rawSymbol = typeof req.body?.symbol === 'string' ? req.body.symbol : '';
+    const symbol = sanitizeSymbol(rawSymbol);
+    if (!isAllowedSymbolFormat(symbol)) {
+      res.status(400).json({ error: 'Invalid ticker symbol.' });
+      return;
+    }
+
+    if (!isValidPaperSide(req.body?.side)) {
+      res.status(400).json({ error: 'Order side must be buy or sell.' });
+      return;
+    }
+
+    if (!isValidPaperOrderType(req.body?.orderType)) {
+      res.status(400).json({ error: 'Order type must be market or limit.' });
+      return;
+    }
+
+    const quantity = req.body?.quantity;
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) {
+      res.status(400).json({ error: 'Quantity must be a positive number up to 1,000,000.' });
+      return;
+    }
+
+    const executionPrice =
+      typeof req.body?.executionPrice === 'number' &&
+      Number.isFinite(req.body.executionPrice) &&
+      req.body.executionPrice > 0 &&
+      req.body.executionPrice <= 100_000_000
+        ? req.body.executionPrice
+        : null;
+
+    const limitPrice =
+      typeof req.body?.limitPrice === 'number' &&
+      Number.isFinite(req.body.limitPrice) &&
+      req.body.limitPrice > 0 &&
+      req.body.limitPrice <= 100_000_000
+        ? req.body.limitPrice
+        : null;
+
+    let stopLoss: number | null = null;
+    if (req.body?.stopLoss !== undefined && req.body?.stopLoss !== null) {
+      if (
+        typeof req.body.stopLoss !== 'number' ||
+        !Number.isFinite(req.body.stopLoss) ||
+        req.body.stopLoss <= 0 ||
+        req.body.stopLoss > 100_000_000
+      ) {
+        res.status(400).json({ error: 'Stop loss must be a positive price.' });
+        return;
+      }
+      stopLoss = req.body.stopLoss;
+    }
+
+    let takeProfit: number | null = null;
+    if (req.body?.takeProfit !== undefined && req.body?.takeProfit !== null) {
+      if (
+        typeof req.body.takeProfit !== 'number' ||
+        !Number.isFinite(req.body.takeProfit) ||
+        req.body.takeProfit <= 0 ||
+        req.body.takeProfit > 100_000_000
+      ) {
+        res.status(400).json({ error: 'Take profit must be a positive price.' });
+        return;
+      }
+      takeProfit = req.body.takeProfit;
+    }
+
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 120) : undefined;
+
+    try {
+      const result = await placePaperOrder(req.user.id, {
+        currency: rawCurrency,
+        symbol,
+        side: req.body.side,
+        orderType: req.body.orderType,
+        quantity,
+        executionPrice,
+        limitPrice,
+        stopLoss,
+        takeProfit,
+        note,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError || err instanceof UserQuotaError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/orders/:id/fill', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+    const executionPrice = req.body?.executionPrice;
+    if (
+      typeof executionPrice !== 'number' ||
+      !Number.isFinite(executionPrice) ||
+      executionPrice <= 0 ||
+      executionPrice > 100_000_000
+    ) {
+      res.status(400).json({ error: 'Valid execution price is required.' });
+      return;
+    }
+
+    try {
+      const result = await fillLimitOrderForUser(
+        req.user.id,
+        rawCurrency,
+        String(req.params.id),
+        executionPrice
+      );
+      res.json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.delete('/api/paper/orders/:id', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.query.currency === 'string' ? req.query.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+    try {
+      const account = await cancelPaperOrderForUser(
+        req.user.id,
+        rawCurrency,
+        String(req.params.id)
+      );
+      res.json({ account });
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/positions/close', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+    const symbol = sanitizeSymbol(typeof req.body?.symbol === 'string' ? req.body.symbol : '');
+    if (!isAllowedSymbolFormat(symbol)) {
+      res.status(400).json({ error: 'Invalid ticker symbol.' });
+      return;
+    }
+    const executionPrice = req.body?.executionPrice;
+    if (
+      typeof executionPrice !== 'number' ||
+      !Number.isFinite(executionPrice) ||
+      executionPrice <= 0 ||
+      executionPrice > 100_000_000
+    ) {
+      res.status(400).json({ error: 'Valid closing price is required.' });
+      return;
+    }
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 120) : undefined;
+    try {
+      const result = await closePaperPositionForUser(
+        req.user.id,
+        rawCurrency,
+        symbol,
+        executionPrice,
+        note
+      );
+      res.json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.patch('/api/paper/positions/protection', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+    const symbol = sanitizeSymbol(typeof req.body?.symbol === 'string' ? req.body.symbol : '');
+    if (!isAllowedSymbolFormat(symbol)) {
+      res.status(400).json({ error: 'Invalid ticker symbol.' });
+      return;
+    }
+
+    const stopLoss =
+      req.body?.stopLoss === null || req.body?.stopLoss === undefined
+        ? null
+        : typeof req.body.stopLoss === 'number' &&
+            Number.isFinite(req.body.stopLoss) &&
+            req.body.stopLoss > 0 &&
+            req.body.stopLoss <= 100_000_000
+          ? req.body.stopLoss
+          : NaN;
+
+    const takeProfit =
+      req.body?.takeProfit === null || req.body?.takeProfit === undefined
+        ? null
+        : typeof req.body.takeProfit === 'number' &&
+            Number.isFinite(req.body.takeProfit) &&
+            req.body.takeProfit > 0 &&
+            req.body.takeProfit <= 100_000_000
+          ? req.body.takeProfit
+          : NaN;
+
+    if (Number.isNaN(stopLoss) || Number.isNaN(takeProfit)) {
+      res.status(400).json({ error: 'Stop loss and take profit must be positive numbers or null.' });
+      return;
+    }
+
+    try {
+      const account = await updatePositionProtectionForUser(
+        req.user.id,
+        rawCurrency,
+        symbol,
+        stopLoss,
+        takeProfit
+      );
+      res.json({ account });
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/reset', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
+    if (!isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Currency must be INR or USD.' });
+      return;
+    }
+    const initialBalance =
+      typeof req.body?.initialBalance === 'number' && Number.isFinite(req.body.initialBalance)
+        ? req.body.initialBalance
+        : undefined;
+
+    try {
+      const account = await resetPaperAccountForUser(req.user.id, rawCurrency, initialBalance);
+      res.json({ account });
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
   });
 
   app.get('/api/drawings', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {

@@ -5,6 +5,11 @@ import type {
   AuthStatusResponse,
   AuthSuccessResponse,
   CandleApiResponse,
+  PaperAccountState,
+  PaperCurrency,
+  PaperOrder,
+  PaperOrderSide,
+  PaperOrderType,
   PriceAlert,
   SymbolSearchResult,
   Timeframe,
@@ -38,11 +43,16 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
+  headers.set('X-Requested-With', 'ChartBazaar');
   if (authToken) {
     headers.set('Authorization', `Bearer ${authToken}`);
   }
 
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, {
+    ...init,
+    headers,
+    credentials: init.credentials ?? 'same-origin',
+  });
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await response.json() : null;
 
@@ -76,14 +86,25 @@ export async function signupWithEmail(
 
 export async function loginWithEmail(
   email: string,
-  password: string
+  password: string,
+  rememberMe = false
 ): Promise<AuthSuccessResponse> {
   const data = await apiFetch<AuthSuccessResponse>('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, rememberMe }),
   });
   setAuthToken(data.token);
   return data;
+}
+
+export async function logoutSession(): Promise<void> {
+  try {
+    await apiFetch<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
+    });
+  } finally {
+    setAuthToken(null);
+  }
 }
 
 export function requestPasswordReset(
@@ -210,4 +231,92 @@ export async function deleteAlert(id: string): Promise<void> {
   await apiFetch<{ ok: boolean }>(`/api/alerts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+}
+
+export async function fetchPaperAccount(currency: PaperCurrency = 'INR'): Promise<PaperAccountState> {
+  const data = await apiFetch<{ account: PaperAccountState }>(
+    `/api/paper?currency=${encodeURIComponent(currency)}`
+  );
+  return data.account;
+}
+
+export function placePaperOrder(payload: {
+  currency: PaperCurrency;
+  symbol: string;
+  side: PaperOrderSide;
+  orderType: PaperOrderType;
+  quantity: number;
+  executionPrice: number | null;
+  limitPrice?: number | null;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+  note?: string;
+}): Promise<{ account: PaperAccountState; order: PaperOrder }> {
+  return apiFetch<{ account: PaperAccountState; order: PaperOrder }>('/api/paper/orders', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fillPaperOrder(
+  orderId: string,
+  currency: PaperCurrency,
+  executionPrice: number
+): Promise<{ account: PaperAccountState; order: PaperOrder }> {
+  return apiFetch<{ account: PaperAccountState; order: PaperOrder }>(
+    `/api/paper/orders/${encodeURIComponent(orderId)}/fill`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ currency, executionPrice }),
+    }
+  );
+}
+
+export async function cancelPaperOrder(
+  orderId: string,
+  currency: PaperCurrency
+): Promise<PaperAccountState> {
+  const data = await apiFetch<{ account: PaperAccountState }>(
+    `/api/paper/orders/${encodeURIComponent(orderId)}?currency=${encodeURIComponent(currency)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+  return data.account;
+}
+
+export function closePaperPosition(
+  currency: PaperCurrency,
+  symbol: string,
+  executionPrice: number,
+  note?: string
+): Promise<{ account: PaperAccountState; order: PaperOrder }> {
+  return apiFetch<{ account: PaperAccountState; order: PaperOrder }>('/api/paper/positions/close', {
+    method: 'POST',
+    body: JSON.stringify({ currency, symbol, executionPrice, note }),
+  });
+}
+
+export async function updatePaperPositionProtection(
+  currency: PaperCurrency,
+  symbol: string,
+  stopLoss: number | null,
+  takeProfit: number | null
+): Promise<PaperAccountState> {
+  const data = await apiFetch<{ account: PaperAccountState }>('/api/paper/positions/protection', {
+    method: 'PATCH',
+    body: JSON.stringify({ currency, symbol, stopLoss, takeProfit }),
+  });
+  return data.account;
+}
+
+export async function resetPaperAccount(
+  currency: PaperCurrency,
+  initialBalance?: number
+): Promise<PaperAccountState> {
+  const data = await apiFetch<{ account: PaperAccountState }>('/api/paper/reset', {
+    method: 'POST',
+    body: JSON.stringify({ currency, initialBalance }),
+  });
+  return data.account;
 }

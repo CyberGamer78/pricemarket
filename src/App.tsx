@@ -5,6 +5,7 @@ import { AuthView } from './components/AuthView';
 import { IndicatorsModal } from './components/IndicatorsModal';
 import { LandingPage, type AuthMode } from './components/LandingPage';
 import { LeftDrawingBar } from './components/LeftDrawingBar';
+import { PaperTradingPanel } from './components/PaperTradingPanel';
 import { PriceChart } from './components/PriceChart';
 import { ReplayControlBar, type ReplaySpeed } from './components/ReplayControlBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
@@ -14,18 +15,27 @@ import { createIndicatorDefaultParams, getIndicatorPlugin } from './indicators/r
 import type { ActiveIndicatorConfig, IndicatorParams } from './indicators/types';
 import {
   ApiError,
+  cancelPaperOrder,
+  closePaperPosition,
   createAlert,
   deleteAlert,
   fetchAlerts,
   fetchAuthStatus,
   fetchCandles,
   fetchDrawings,
+  fetchPaperAccount,
   fetchUserPreferences,
+  fillPaperOrder,
+  logoutSession,
+  placePaperOrder,
+  resetPaperAccount,
   saveUserPreferences,
   setAuthToken,
   syncDrawings,
   updateAlert,
+  updatePaperPositionProtection,
 } from './lib/api';
+import { formatOrderPrice } from './lib/currency';
 import type {
   AlertCondition,
   AlertFrequency,
@@ -34,6 +44,10 @@ import type {
   AuthUser,
   CandleBar,
   InstrumentMeta,
+  PaperAccountState,
+  PaperCurrency,
+  PaperOrderSide,
+  PaperOrderType,
   PriceAlert,
   Timeframe,
 } from './types/chart';
@@ -146,11 +160,21 @@ export default function App() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [triggeredToasts, setTriggeredToasts] = useState<TriggeredAlertToast[]>([]);
 
+  // Paper Trading state (INR / ₹ default)
+  const [paperCurrency, setPaperCurrency] = useState<PaperCurrency>('INR');
+  const [paperAccount, setPaperAccount] = useState<PaperAccountState | null>(null);
+  const [paperLoading, setPaperLoading] = useState(false);
+  const [paperOpen, setPaperOpen] = useState(false);
+  const [priceBook, setPriceBook] = useState<Record<string, number>>({});
+
   const drawingsRef = useRef<DrawingObject[]>(drawings);
   drawingsRef.current = drawings;
   const preDragSnapshotRef = useRef<DrawingObject[] | null>(null);
   const alertsRef = useRef<PriceAlert[]>(alerts);
   alertsRef.current = alerts;
+  const paperAccountRef = useRef<PaperAccountState | null>(paperAccount);
+  paperAccountRef.current = paperAccount;
+  const paperInFlightRef = useRef<Set<string>>(new Set());
   const activeIndicatorsRef = useRef<ActiveIndicatorConfig[]>(activeIndicators);
   activeIndicatorsRef.current = activeIndicators;
 
@@ -164,19 +188,23 @@ export default function App() {
       setAuthStatus(status);
       setUser(status.user);
       if (status.authenticated && status.user) {
-        const [prefs, userAlerts] = await Promise.all([
-          fetchUserPreferences(),
-          fetchAlerts(),
-        ]);
+        const prefs = await fetchUserPreferences();
+        const initialCurrency: PaperCurrency = prefs.paperCurrency === 'USD' ? 'USD' : 'INR';
         setSymbol(prefs.lastSymbol);
         setInterval(prefs.lastInterval);
         setTheme(prefs.theme);
+        setPaperCurrency(initialCurrency);
         setActiveIndicators(
           Array.isArray(prefs.indicators)
             ? prefs.indicators.filter((i) => Boolean(getIndicatorPlugin(i.indicatorId)))
             : []
         );
+        const [userAlerts, paperState] = await Promise.all([
+          fetchAlerts(),
+          fetchPaperAccount(initialCurrency),
+        ]);
         setAlerts(userAlerts);
+        setPaperAccount(paperState);
       }
     } catch {
       setUser(null);
@@ -249,6 +277,101 @@ export default function App() {
     [user]
   );
 
+  const evaluatePaperForBar = useCallback(
+    async (targetSymbol: string, barLow: number, barHigh: number, barClose: number) => {
+      const acct = paperAccountRef.current;
+      if (!user || !acct) return;
+      if (!Number.isFinite(barLow) || !Number.isFinite(barHigh) || !Number.isFinite(barClose)) {
+        return;
+      }
+
+      // 1. Check resting open limit orders for this symbol
+      const openLimits = acct.orders.filter(
+        (o) => o.status === 'open' && o.symbol === targetSymbol
+      );
+      for (const order of openLimits) {
+        const key = `limit:${order.id}`;
+        if (paperInFlightRef.current.has(key)) continue;
+
+        const triggered =
+          (order.side === 'buy' && barLow <= order.requestedPrice) ||
+          (order.side === 'sell' && barHigh >= order.requestedPrice);
+        if (!triggered) continue;
+
+        const execPrice =
+          order.side === 'buy'
+            ? barClose <= order.requestedPrice
+              ? Math.min(order.requestedPrice, barClose)
+              : order.requestedPrice
+            : barClose >= order.requestedPrice
+              ? Math.max(order.requestedPrice, barClose)
+              : order.requestedPrice;
+
+        paperInFlightRef.current.add(key);
+        try {
+          const res = await fillPaperOrder(order.id, acct.currency, execPrice);
+          setPaperAccount(res.account);
+          setWarning(
+            `Paper ${order.side === 'buy' ? 'Buy' : 'Sell'} Limit filled: ${order.quantity} ${order.symbol} @ ${formatOrderPrice(res.order.filledPrice ?? execPrice, acct.currency)}`
+          );
+        } catch {
+          // Leave order open or let user review balance error in panel
+        } finally {
+          paperInFlightRef.current.delete(key);
+        }
+      }
+
+      // 2. Check Stop Loss / Take Profit on open position for this symbol
+      const latestAcct = paperAccountRef.current;
+      const pos = latestAcct?.positions.find((p) => p.symbol === targetSymbol);
+      if (!latestAcct || !pos) return;
+
+      const posKey = `sltp:${latestAcct.currency}:${pos.symbol}`;
+      if (paperInFlightRef.current.has(posKey)) return;
+
+      let triggerPrice: number | null = null;
+      let reason = '';
+      if (pos.side === 'long') {
+        if (pos.stopLoss !== null && barLow <= pos.stopLoss) {
+          triggerPrice = pos.stopLoss;
+          reason = 'Stop loss hit';
+        } else if (pos.takeProfit !== null && barHigh >= pos.takeProfit) {
+          triggerPrice = pos.takeProfit;
+          reason = 'Take profit hit';
+        }
+      } else {
+        if (pos.stopLoss !== null && barHigh >= pos.stopLoss) {
+          triggerPrice = pos.stopLoss;
+          reason = 'Stop loss hit';
+        } else if (pos.takeProfit !== null && barLow <= pos.takeProfit) {
+          triggerPrice = pos.takeProfit;
+          reason = 'Take profit hit';
+        }
+      }
+
+      if (triggerPrice !== null) {
+        paperInFlightRef.current.add(posKey);
+        try {
+          const res = await closePaperPosition(
+            latestAcct.currency,
+            pos.symbol,
+            triggerPrice,
+            reason
+          );
+          setPaperAccount(res.account);
+          setWarning(
+            `Paper ${reason}: Closed ${pos.quantity} ${pos.symbol} @ ${formatOrderPrice(triggerPrice, latestAcct.currency)}`
+          );
+        } catch {
+          // ignore transient failure
+        } finally {
+          paperInFlightRef.current.delete(posKey);
+        }
+      }
+    },
+    [user]
+  );
+
   const loadChart = useCallback(
     async (targetSymbol: string, targetInterval: Timeframe, forceRefresh = false) => {
       setLoading(true);
@@ -263,10 +386,13 @@ export default function App() {
         setStorageMode(res.storageMode);
         setWarning(res.warning ?? null);
 
-        const latestPrice =
-          res.meta?.regularMarketPrice ??
-          (res.candles.length > 0 ? res.candles[res.candles.length - 1].close : null);
-        void evaluatePriceForSymbol(targetSymbol, latestPrice);
+        const lastBar = res.candles.length > 0 ? res.candles[res.candles.length - 1] : null;
+        const latestPrice = res.meta?.regularMarketPrice ?? (lastBar ? lastBar.close : null);
+        if (latestPrice !== null && Number.isFinite(latestPrice)) {
+          setPriceBook((prev) => ({ ...prev, [targetSymbol]: latestPrice }));
+          void evaluatePriceForSymbol(targetSymbol, latestPrice);
+          void evaluatePaperForBar(targetSymbol, latestPrice, latestPrice, latestPrice);
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
           setAuthToken(null);
@@ -279,7 +405,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    [evaluatePriceForSymbol]
+    [evaluatePriceForSymbol, evaluatePaperForBar]
   );
 
   useEffect(() => {
@@ -290,17 +416,20 @@ export default function App() {
     void loadChart(symbol, interval, false);
   }, [user, symbol, interval, loadChart]);
 
-  // Live in-app polling while open whenever active alerts exist
+  // Live in-app polling while open whenever active alerts, paper positions, or open paper orders exist
   useEffect(() => {
     if (!user) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      const activeSymbols = Array.from(
-        new Set(alertsRef.current.filter((a) => a.active).map((a) => a.symbol))
-      );
+      const alertSymbols = alertsRef.current.filter((a) => a.active).map((a) => a.symbol);
+      const paperAcct = paperAccountRef.current;
+      const paperSymbols = [
+        ...(paperAcct?.positions.map((p) => p.symbol) ?? []),
+        ...(paperAcct?.orders.filter((o) => o.status === 'open').map((o) => o.symbol) ?? []),
+      ];
+      const activeSymbols = Array.from(new Set([...alertSymbols, ...paperSymbols]));
       if (activeSymbols.length === 0) return;
 
-      // Refresh active chart if it has an active alert, else check up to 3 watched alert symbols
       if (activeSymbols.includes(symbol) && !replayActive) {
         void loadChart(symbol, interval, true);
       }
@@ -310,13 +439,17 @@ export default function App() {
             const latest =
               res.meta?.regularMarketPrice ??
               (res.candles.length > 0 ? res.candles[res.candles.length - 1].close : null);
-            void evaluatePriceForSymbol(altSym, latest);
+            if (latest !== null && Number.isFinite(latest)) {
+              setPriceBook((prev) => ({ ...prev, [altSym]: latest }));
+              void evaluatePriceForSymbol(altSym, latest);
+              void evaluatePaperForBar(altSym, latest, latest, latest);
+            }
           })
           .catch(() => {});
       }
     }, 45_000);
     return () => window.clearInterval(timer);
-  }, [user, symbol, interval, replayActive, loadChart, evaluatePriceForSymbol]);
+  }, [user, symbol, interval, replayActive, loadChart, evaluatePriceForSymbol, evaluatePaperForBar]);
 
   // Load saved drawings per user + symbol from MongoDB
   useEffect(() => {
@@ -363,14 +496,24 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [replayActive, replayPickingStartBar, replayPlaying, replaySpeed, candles.length]);
 
-  // Evaluate alerts during Replay stepping/playback as bars reveal
+  // Evaluate alerts & Paper Trading limit/SL/TP during Replay stepping/playback as bars reveal
   useEffect(() => {
     if (!replayActive || replayPickingStartBar || candles.length === 0) return;
     const bar = candles[Math.max(0, Math.min(candles.length - 1, replayIndex))];
     if (bar) {
+      setPriceBook((prev) => ({ ...prev, [symbol]: bar.close }));
       void evaluatePriceForSymbol(symbol, bar.close);
+      void evaluatePaperForBar(symbol, bar.low, bar.high, bar.close);
     }
-  }, [replayActive, replayPickingStartBar, replayIndex, candles, symbol, evaluatePriceForSymbol]);
+  }, [
+    replayActive,
+    replayPickingStartBar,
+    replayIndex,
+    candles,
+    symbol,
+    evaluatePriceForSymbol,
+    evaluatePaperForBar,
+  ]);
 
   // Strict non-lookahead: when Replay is active (after start bar is chosen), only pass bars up to replayIndex
   const displayedCandles = useMemo(() => {
@@ -390,6 +533,17 @@ export default function App() {
   const symbolAlerts = useMemo(
     () => alerts.filter((a) => a.symbol === symbol),
     [alerts, symbol]
+  );
+
+  const symbolPaperPosition = useMemo(
+    () => paperAccount?.positions.find((p) => p.symbol === symbol) ?? null,
+    [paperAccount, symbol]
+  );
+
+  const symbolPaperOpenOrders = useMemo(
+    () =>
+      paperAccount?.orders.filter((o) => o.status === 'open' && o.symbol === symbol) ?? [],
+    [paperAccount, symbol]
   );
 
   const persistDrawings = useCallback(
@@ -624,6 +778,72 @@ export default function App() {
     setAlerts((prev) => prev.filter((a) => a.id !== id));
   }
 
+  // Paper Trading handlers
+  async function handleChangePaperCurrency(nextCurrency: PaperCurrency) {
+    setPaperCurrency(nextCurrency);
+    setPaperLoading(true);
+    if (user) {
+      void saveUserPreferences({ paperCurrency: nextCurrency }).catch(() => {});
+    }
+    try {
+      const nextAcct = await fetchPaperAccount(nextCurrency);
+      setPaperAccount(nextAcct);
+    } finally {
+      setPaperLoading(false);
+    }
+  }
+
+  async function handlePlacePaperOrder(payload: {
+    side: PaperOrderSide;
+    orderType: PaperOrderType;
+    quantity: number;
+    limitPrice?: number | null;
+    stopLoss?: number | null;
+    takeProfit?: number | null;
+  }) {
+    const res = await placePaperOrder({
+      currency: paperCurrency,
+      symbol,
+      side: payload.side,
+      orderType: payload.orderType,
+      quantity: payload.quantity,
+      executionPrice: currentVisiblePrice,
+      limitPrice: payload.limitPrice ?? null,
+      stopLoss: payload.stopLoss ?? null,
+      takeProfit: payload.takeProfit ?? null,
+    });
+    setPaperAccount(res.account);
+  }
+
+  async function handleClosePaperPosition(targetSymbol: string, executionPrice: number) {
+    const res = await closePaperPosition(paperCurrency, targetSymbol, executionPrice);
+    setPaperAccount(res.account);
+  }
+
+  async function handleUpdatePaperProtection(
+    targetSymbol: string,
+    stopLoss: number | null,
+    takeProfit: number | null
+  ) {
+    const updated = await updatePaperPositionProtection(
+      paperCurrency,
+      targetSymbol,
+      stopLoss,
+      takeProfit
+    );
+    setPaperAccount(updated);
+  }
+
+  async function handleCancelPaperOrder(orderId: string) {
+    const updated = await cancelPaperOrder(orderId, paperCurrency);
+    setPaperAccount(updated);
+  }
+
+  async function handleResetPaperAccount(initialBalance?: number) {
+    const updated = await resetPaperAccount(paperCurrency, initialBalance);
+    setPaperAccount(updated);
+  }
+
   // Keyboard shortcuts
   useEffect(() => {
     if (!user) return;
@@ -641,7 +861,7 @@ export default function App() {
         return;
       }
 
-      if (isInput || indicatorsOpen || alertsOpen || searchOpen) return;
+      if (isInput || indicatorsOpen || alertsOpen || paperOpen || searchOpen) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -687,6 +907,7 @@ export default function App() {
     selectedDrawingId,
     indicatorsOpen,
     alertsOpen,
+    paperOpen,
     searchOpen,
     replayPickingStartBar,
     handleUndo,
@@ -695,11 +916,14 @@ export default function App() {
   ]);
 
   function handleAuthSuccess(auth: AuthSuccessResponse) {
+    const initialCurrency: PaperCurrency =
+      auth.preferences.paperCurrency === 'USD' ? 'USD' : 'INR';
     setUser(auth.user);
     setAuthScreen(null);
     setSymbol(auth.preferences.lastSymbol);
     setInterval(auth.preferences.lastInterval);
     setTheme(auth.preferences.theme);
+    setPaperCurrency(initialCurrency);
     setActiveIndicators(
       Array.isArray(auth.preferences.indicators)
         ? auth.preferences.indicators.filter((i) => Boolean(getIndicatorPlugin(i.indicatorId)))
@@ -707,6 +931,9 @@ export default function App() {
     );
     void fetchAlerts()
       .then((list) => setAlerts(list))
+      .catch(() => {});
+    void fetchPaperAccount(initialCurrency)
+      .then((acct) => setPaperAccount(acct))
       .catch(() => {});
   }
 
@@ -732,7 +959,7 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
     setAuthToken(null);
     setUser(null);
     setAuthScreen(null);
@@ -741,6 +968,10 @@ export default function App() {
     setDrawings([]);
     setActiveIndicators([]);
     setAlerts([]);
+    setPaperAccount(null);
+    setPaperCurrency('INR');
+    setPaperOpen(false);
+    setPriceBook({});
     setTriggeredToasts([]);
     setReplayActive(false);
     setReplayPlaying(false);
@@ -749,7 +980,12 @@ export default function App() {
     setSelectedDrawingId(null);
     setSymbol('^NSEI');
     setInterval('1d');
-    void checkAuth();
+    try {
+      await logoutSession();
+    } catch {
+      // Ignore network errors while clearing session state
+    }
+    await checkAuth();
   }
 
   if (!authChecked) {
@@ -800,12 +1036,15 @@ export default function App() {
         activeIndicatorCount={activeIndicators.filter((i) => i.visible).length}
         activeAlertCount={activeAlertCount}
         replayActive={replayActive}
+        paperCurrency={paperCurrency}
+        paperPositionCount={paperAccount?.positions.length ?? 0}
         onOpenIndicators={() => {
           setEditingIndicatorId(null);
           setIndicatorsOpen(true);
         }}
         onOpenAlerts={() => setAlertsOpen(true)}
         onToggleReplay={handleToggleReplay}
+        onOpenPaper={() => setPaperOpen(true)}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onOpenSearch={() => setSearchOpen(true)}
@@ -870,6 +1109,8 @@ export default function App() {
           hideAllDrawings={hideAllDrawings}
           activeIndicators={activeIndicators}
           symbolAlerts={symbolAlerts}
+          paperPosition={symbolPaperPosition}
+          paperOpenOrders={symbolPaperOpenOrders}
           replayActive={replayActive}
           replayPickingStartBar={replayPickingStartBar}
           onEditIndicator={(instanceId) => {
@@ -1004,6 +1245,27 @@ export default function App() {
         onToggleAlert={handleToggleAlert}
         onRearmAlert={handleRearmAlert}
         onDeleteAlert={handleDeleteAlert}
+      />
+
+      <PaperTradingPanel
+        open={paperOpen}
+        loading={paperLoading}
+        currency={paperCurrency}
+        account={paperAccount}
+        currentSymbol={symbol}
+        currentPrice={currentVisiblePrice}
+        symbolQuoteCurrency={meta?.currency}
+        priceBook={priceBook}
+        onClose={() => setPaperOpen(false)}
+        onSelectSymbol={(sym) => {
+          handleSelectSymbol(sym);
+        }}
+        onChangeCurrency={(curr) => void handleChangePaperCurrency(curr)}
+        onPlaceOrder={handlePlacePaperOrder}
+        onClosePosition={handleClosePaperPosition}
+        onUpdateProtection={handleUpdatePaperProtection}
+        onCancelOrder={handleCancelPaperOrder}
+        onResetAccount={handleResetPaperAccount}
       />
     </div>
   );

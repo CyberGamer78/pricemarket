@@ -18,6 +18,8 @@ import {
 
 const BCRYPT_ROUNDS = 12;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const REMEMBER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_NAME = 'chartbazaar_session';
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const DAILY_OTP_SEND_LIMIT = 90;
@@ -96,11 +98,14 @@ function getClientIp(req: Request): string {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-export function createSessionToken(user: {
-  id: string;
-  email: string;
-  tokenVersion: number;
-}): string {
+export function createSessionToken(
+  user: {
+    id: string;
+    email: string;
+    tokenVersion: number;
+  },
+  ttlMs: number = SESSION_TTL_MS
+): string {
   const now = Date.now();
   const payload = Buffer.from(
     JSON.stringify({
@@ -108,7 +113,7 @@ export function createSessionToken(user: {
       email: user.email,
       tv: user.tokenVersion,
       iat: now,
-      exp: now + SESSION_TTL_MS,
+      exp: now + ttlMs,
     }),
     'utf8'
   ).toString('base64url');
@@ -164,6 +169,26 @@ export function verifySessionTokenPayload(token: string): {
   }
 }
 
+export function parseCookieHeader(header: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (typeof header !== 'string' || !header.trim()) return result;
+
+  for (const part of header.split(';')) {
+    const eqIndex = part.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = part.slice(0, eqIndex).trim();
+    const rawValue = part.slice(eqIndex + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(rawValue);
+    } catch {
+      result[key] = rawValue;
+    }
+  }
+
+  return result;
+}
+
 function extractBearerToken(req: Request): string | null {
   const header = req.headers.authorization;
   if (typeof header !== 'string') return null;
@@ -171,25 +196,101 @@ function extractBearerToken(req: Request): string | null {
   return match ? match[1].trim() : null;
 }
 
+function extractSessionCredentials(
+  req: Request
+): { token: string; source: 'bearer' | 'cookie' } | null {
+  const bearer = extractBearerToken(req);
+  if (bearer) {
+    return { token: bearer, source: 'bearer' };
+  }
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (typeof cookieToken === 'string' && cookieToken.length > 0) {
+    return { token: cookieToken, source: 'cookie' };
+  }
+  return null;
+}
+
+export function isSafeCookieMutationRequest(req: Pick<Request, 'method' | 'headers'>): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+
+  const forwardedHost =
+    typeof req.headers['x-forwarded-host'] === 'string'
+      ? req.headers['x-forwarded-host'].split(',')[0].trim().toLowerCase()
+      : '';
+  const hostHeader = typeof req.headers.host === 'string' ? req.headers.host.trim().toLowerCase() : '';
+
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  let originMatches = false;
+  if (originHeader) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      originMatches =
+        (Boolean(forwardedHost) && originHost === forwardedHost) ||
+        (Boolean(hostHeader) && originHost === hostHeader);
+      if (!originMatches) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  const hasCustomHeader =
+    typeof req.headers['x-requested-with'] === 'string' &&
+    req.headers['x-requested-with'].trim().length > 0;
+
+  return originMatches || hasCustomHeader;
+}
+
+function setRememberSessionCookie(res: Response, token: string): void {
+  const maxAgeSec = Math.floor(REMEMBER_SESSION_TTL_MS / 1000);
+  res.append(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+export function clearSessionCookie(res: Response): void {
+  res.append(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
 export async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const token = extractBearerToken(req);
-  if (!token) {
+  const creds = extractSessionCredentials(req);
+  if (!creds) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
 
-  const decoded = verifySessionTokenPayload(token);
+  if (creds.source === 'cookie' && !isSafeCookieMutationRequest(req)) {
+    res.status(403).json({ error: 'Cross-site request blocked.' });
+    return;
+  }
+
+  const decoded = verifySessionTokenPayload(creds.token);
   if (!decoded) {
+    if (creds.source === 'cookie') {
+      clearSessionCookie(res);
+    }
     res.status(401).json({ error: 'Session expired or invalid.' });
     return;
   }
 
   const user = await findUserById(decoded.sub);
   if (!user || user.tokenVersion !== decoded.tv) {
+    if (creds.source === 'cookie') {
+      clearSessionCookie(res);
+    }
     res.status(401).json({ error: 'Session expired. Please sign in again.' });
     return;
   }
@@ -199,8 +300,8 @@ export async function requireAuth(
 }
 
 export async function handleAuthStatus(req: Request, res: Response): Promise<void> {
-  const token = extractBearerToken(req);
-  const decoded = token ? verifySessionTokenPayload(token) : null;
+  const creds = extractSessionCredentials(req);
+  const decoded = creds ? verifySessionTokenPayload(creds.token) : null;
   let user: AuthenticatedUser | null = null;
 
   if (decoded) {
@@ -208,6 +309,10 @@ export async function handleAuthStatus(req: Request, res: Response): Promise<voi
     if (found && found.tokenVersion === decoded.tv) {
       user = { id: found.id, email: found.email };
     }
+  }
+
+  if (creds?.source === 'cookie' && user === null) {
+    clearSessionCookie(res);
   }
 
   res.json({
@@ -250,6 +355,7 @@ export async function handleSignup(req: Request, res: Response): Promise<void> {
   try {
     const user = await createUser(email, passwordHash);
     const token = createSessionToken(user);
+    clearSessionCookie(res);
     const preferences = await getUserPreferences(user.id);
     res.status(201).json({
       token,
@@ -301,13 +407,31 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const token = createSessionToken(user);
+  const rememberMe = req.body?.rememberMe === true;
+  const token = createSessionToken(
+    user,
+    rememberMe ? REMEMBER_SESSION_TTL_MS : SESSION_TTL_MS
+  );
+  if (rememberMe) {
+    setRememberSessionCookie(res, token);
+  } else {
+    clearSessionCookie(res);
+  }
   const preferences = await getUserPreferences(user.id);
   res.json({
     token,
     user: { id: user.id, email: user.email },
     preferences,
   });
+}
+
+export function handleLogout(req: Request, res: Response): void {
+  if (!isSafeCookieMutationRequest(req)) {
+    res.status(403).json({ error: 'Cross-site request blocked.' });
+    return;
+  }
+  clearSessionCookie(res);
+  res.status(200).json({ ok: true });
 }
 
 const GENERIC_FORGOT_MESSAGE =
@@ -435,6 +559,7 @@ export async function handleResetPassword(req: Request, res: Response): Promise<
 
   const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
   await updateUserPassword(email, passwordHash);
+  clearSessionCookie(res);
 
   res.status(200).json({
     message: 'Password updated. All previous sessions have been signed out.',
