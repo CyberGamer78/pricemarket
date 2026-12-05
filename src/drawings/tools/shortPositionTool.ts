@@ -76,7 +76,7 @@ const shortPositionTool: DrawingToolPlugin = {
     ctx.strokeRect(pos.left, lossTop, w, lossH);
 
     // Entry line
-    ctx.strokeStyle = helpers.theme === 'dark' ? '#E2E8F0' : '#1E293B';
+    ctx.strokeStyle = helpers.theme === 'dark' ? '#E5E5E5' : '#1E293B';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(pos.left, pos.yEntry);

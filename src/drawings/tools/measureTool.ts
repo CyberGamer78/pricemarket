@@ -85,7 +85,7 @@ const measureTool: DrawingToolPlugin = {
     ctx.roundRect(boxX, boxY, boxW, boxH, 6);
     ctx.fill();
 
-    ctx.fillStyle = '#0B0F17';
+    ctx.fillStyle = '#000000';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(line1, boxX + boxW / 2, boxY + 13);

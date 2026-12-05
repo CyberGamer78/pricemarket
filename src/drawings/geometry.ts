@@ -105,7 +105,7 @@ export function drawHandles(
   for (const h of handles) {
     ctx.beginPath();
     ctx.arc(h.x, h.y, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = theme === 'dark' ? '#0B0F17' : '#FFFFFF';
+    ctx.fillStyle = theme === 'dark' ? '#000000' : '#FFFFFF';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = color;

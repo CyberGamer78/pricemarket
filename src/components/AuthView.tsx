@@ -172,32 +172,32 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
   }
 
   return (
-    <div className="min-h-dvh flex flex-col bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 px-4 py-8">
+    <div className="min-h-dvh flex flex-col bg-slate-50 dark:bg-[#000000] text-slate-900 dark:text-neutral-100 px-4 py-8">
       <div className="max-w-md w-full mx-auto">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 mb-6 cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-100 mb-6 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to home</span>
         </button>
 
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] rounded-xl p-6 sm:p-8">
+        <div className="border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] rounded-xl p-6 sm:p-8">
           <div className="mb-6">
             <BrandLogo size="md" />
           </div>
 
           {/* Mode Tabs for Login / Sign up */}
           {mode !== 'forgot' && (
-            <div className="grid grid-cols-2 gap-1 p-1 mb-6 rounded-lg bg-slate-100 dark:bg-[#0B0F17] border border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-2 gap-1 p-1 mb-6 rounded-lg bg-slate-100 dark:bg-[#000000] border border-slate-200 dark:border-neutral-800">
               <button
                 type="button"
                 onClick={() => switchMode('login')}
                 className={`h-9 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === 'login'
-                    ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#171717] text-slate-900 dark:text-neutral-100 shadow-xs'
+                    : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200'
                 }`}
               >
                 Login
@@ -207,8 +207,8 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                 onClick={() => switchMode('signup')}
                 className={`h-9 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                   mode === 'signup'
-                    ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-white dark:bg-[#171717] text-slate-900 dark:text-neutral-100 shadow-xs'
+                    : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200'
                 }`}
               >
                 Sign up
@@ -218,10 +218,10 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
 
           {mode === 'forgot' && (
             <div className="mb-5">
-              <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              <h1 className="text-lg font-semibold text-slate-900 dark:text-neutral-100">
                 Reset password
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-slate-500 dark:text-neutral-400 mt-1">
                 {forgotStep === 'request'
                   ? 'Enter your email to receive a 6-digit verification code.'
                   : 'Enter the 6-digit code sent to your email and choose a new password.'}
@@ -259,7 +259,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="login-email"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Email
                 </label>
@@ -274,7 +274,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     autoComplete="email"
                     autoFocus
                     placeholder="you@example.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                 </div>
               </div>
@@ -283,7 +283,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                 <div className="flex items-center justify-between mb-1.5">
                   <label
                     htmlFor="login-password"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-medium text-slate-700 dark:text-neutral-300"
                   >
                     Password
                   </label>
@@ -304,13 +304,13 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="current-password"
                     placeholder="Enter password"
-                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -333,7 +333,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="signup-email"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Email
                 </label>
@@ -348,7 +348,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     autoComplete="email"
                     autoFocus
                     placeholder="you@example.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                 </div>
               </div>
@@ -356,7 +356,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="signup-password"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Password
                 </label>
@@ -370,13 +370,13 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
                     placeholder="Minimum 8 characters"
-                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -386,7 +386,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="signup-confirm"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Confirm password
                 </label>
@@ -399,7 +399,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"
                   placeholder="Re-enter password"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                 />
               </div>
 
@@ -419,7 +419,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="forgot-email"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Account email
                 </label>
@@ -434,7 +434,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     autoComplete="email"
                     autoFocus
                     placeholder="you@example.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                 </div>
               </div>
@@ -454,7 +454,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer pt-1"
+                className="w-full text-center text-xs text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200 cursor-pointer pt-1"
               >
                 Back to login
               </button>
@@ -468,7 +468,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                 <div className="flex items-center justify-between mb-1.5">
                   <label
                     htmlFor="otp-code"
-                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-medium text-slate-700 dark:text-neutral-300"
                   >
                     6-digit code ({email})
                   </label>
@@ -494,10 +494,10 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     autoFocus
                     placeholder="000000"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm font-mono-tabular tracking-[0.25em] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm font-mono-tabular tracking-[0.25em] text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-neutral-400">
                   Expires in 10 minutes · single use · max 5 attempts
                 </p>
               </div>
@@ -505,7 +505,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="reset-password"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   New password
                 </label>
@@ -519,13 +519,13 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
                     placeholder="Minimum 8 characters"
-                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                    className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-200 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -535,7 +535,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <div>
                 <label
                   htmlFor="reset-confirm"
-                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1.5"
                 >
                   Confirm new password
                 </label>
@@ -548,7 +548,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"
                   placeholder="Re-enter new password"
-                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F17] text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
+                  className="w-full h-11 px-3.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 focus:border-sky-500"
                 />
               </div>
 
@@ -563,7 +563,7 @@ export function AuthView({ initialMode, authStatus, onBack, onSuccess }: AuthVie
               <button
                 type="button"
                 onClick={() => switchMode('login')}
-                className="w-full text-center text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer pt-1"
+                className="w-full text-center text-xs text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200 cursor-pointer pt-1"
               >
                 Back to login
               </button>

@@ -16,7 +16,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { Eye, EyeOff, Maximize2, RefreshCw, Settings2, X } from 'lucide-react';
+import { Eye, EyeOff, Maximize2, RefreshCw, Settings2, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -348,38 +348,38 @@ export function PriceChart({
       height: container.clientHeight,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: theme === 'dark' ? '#94A3B8' : '#475569',
+        textColor: theme === 'dark' ? '#A3A3A3' : '#475569',
         fontFamily: "'JetBrains Mono', ui-monospace, monospace",
         fontSize: 11,
       },
       grid: {
         vertLines: {
-          color: theme === 'dark' ? 'rgba(30, 41, 59, 0.55)' : 'rgba(226, 232, 240, 0.8)',
+          color: theme === 'dark' ? 'rgba(38, 38, 38, 0.55)' : 'rgba(226, 232, 240, 0.8)',
         },
         horzLines: {
-          color: theme === 'dark' ? 'rgba(30, 41, 59, 0.55)' : 'rgba(226, 232, 240, 0.8)',
+          color: theme === 'dark' ? 'rgba(38, 38, 38, 0.55)' : 'rgba(226, 232, 240, 0.8)',
         },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
-          color: theme === 'dark' ? 'rgba(148, 163, 184, 0.4)' : 'rgba(100, 116, 139, 0.4)',
-          labelBackgroundColor: theme === 'dark' ? '#1E293B' : '#334155',
+          color: theme === 'dark' ? 'rgba(163, 163, 163, 0.4)' : 'rgba(100, 116, 139, 0.4)',
+          labelBackgroundColor: theme === 'dark' ? '#171717' : '#334155',
         },
         horzLine: {
-          color: theme === 'dark' ? 'rgba(148, 163, 184, 0.4)' : 'rgba(100, 116, 139, 0.4)',
-          labelBackgroundColor: theme === 'dark' ? '#1E293B' : '#334155',
+          color: theme === 'dark' ? 'rgba(163, 163, 163, 0.4)' : 'rgba(100, 116, 139, 0.4)',
+          labelBackgroundColor: theme === 'dark' ? '#171717' : '#334155',
         },
       },
       rightPriceScale: {
-        borderColor: theme === 'dark' ? '#1E293B' : '#E2E8F0',
+        borderColor: theme === 'dark' ? '#262626' : '#E2E8F0',
         scaleMargins: {
           top: 0.08,
           bottom: 0.22,
         },
       },
       timeScale: {
-        borderColor: theme === 'dark' ? '#1E293B' : '#E2E8F0',
+        borderColor: theme === 'dark' ? '#262626' : '#E2E8F0',
         timeVisible: intraday,
         secondsVisible: false,
       },
@@ -533,28 +533,28 @@ export function PriceChart({
 
     chart.applyOptions({
       layout: {
-        textColor: theme === 'dark' ? '#94A3B8' : '#475569',
+        textColor: theme === 'dark' ? '#A3A3A3' : '#475569',
       },
       grid: {
         vertLines: {
-          color: theme === 'dark' ? 'rgba(30, 41, 59, 0.55)' : 'rgba(226, 232, 240, 0.8)',
+          color: theme === 'dark' ? 'rgba(38, 38, 38, 0.55)' : 'rgba(226, 232, 240, 0.8)',
         },
         horzLines: {
-          color: theme === 'dark' ? 'rgba(30, 41, 59, 0.55)' : 'rgba(226, 232, 240, 0.8)',
+          color: theme === 'dark' ? 'rgba(38, 38, 38, 0.55)' : 'rgba(226, 232, 240, 0.8)',
         },
       },
       crosshair: {
         vertLine: {
-          color: theme === 'dark' ? 'rgba(148, 163, 184, 0.4)' : 'rgba(100, 116, 139, 0.4)',
-          labelBackgroundColor: theme === 'dark' ? '#1E293B' : '#334155',
+          color: theme === 'dark' ? 'rgba(163, 163, 163, 0.4)' : 'rgba(100, 116, 139, 0.4)',
+          labelBackgroundColor: theme === 'dark' ? '#171717' : '#334155',
         },
         horzLine: {
-          color: theme === 'dark' ? 'rgba(148, 163, 184, 0.4)' : 'rgba(100, 116, 139, 0.4)',
-          labelBackgroundColor: theme === 'dark' ? '#1E293B' : '#334155',
+          color: theme === 'dark' ? 'rgba(163, 163, 163, 0.4)' : 'rgba(100, 116, 139, 0.4)',
+          labelBackgroundColor: theme === 'dark' ? '#171717' : '#334155',
         },
       },
       rightPriceScale: {
-        borderColor: theme === 'dark' ? '#1E293B' : '#E2E8F0',
+        borderColor: theme === 'dark' ? '#262626' : '#E2E8F0',
       },
       localization: {
         timeFormatter: (time: Time) => {
@@ -573,7 +573,7 @@ export function PriceChart({
         },
       },
       timeScale: {
-        borderColor: theme === 'dark' ? '#1E293B' : '#E2E8F0',
+        borderColor: theme === 'dark' ? '#262626' : '#E2E8F0',
         timeVisible: intraday,
         secondsVisible: false,
         tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) => {
@@ -1366,6 +1366,40 @@ export function PriceChart({
     scheduleRedraw();
   }
 
+  function handleZoom(direction: 'in' | 'out') {
+    const chart = chartRef.current;
+    if (!chart || candlesRef.current.length === 0) return;
+    const timeScale = chart.timeScale();
+    const range = timeScale.getVisibleLogicalRange();
+    if (!range) return;
+
+    const span = Math.max(1, range.to - range.from);
+    const factor = 0.72;
+    const minSpan = 5;
+    const maxSpan = Math.max(candlesRef.current.length * 1.25, 40);
+    const nextSpan =
+      direction === 'in'
+        ? Math.max(minSpan, span * factor)
+        : Math.min(maxSpan, span / factor);
+
+    const lastIdx = candlesRef.current.length - 1;
+    const anchoredToRight = range.to >= lastIdx - 5;
+
+    let nextFrom: number;
+    let nextTo: number;
+    if (anchoredToRight) {
+      nextTo = range.to;
+      nextFrom = nextTo - nextSpan;
+    } else {
+      const center = (range.from + range.to) / 2;
+      nextFrom = center - nextSpan / 2;
+      nextTo = center + nextSpan / 2;
+    }
+
+    timeScale.setVisibleLogicalRange({ from: nextFrom, to: nextTo });
+    scheduleRedraw();
+  }
+
   return (
     <div
       ref={wrapperRef}
@@ -1378,32 +1412,32 @@ export function PriceChart({
       onWheel={() => scheduleRedraw()}
       onDoubleClick={handleDoubleClick}
       style={{ cursor: cursorStyle }}
-      className="relative flex-1 min-h-0 w-full bg-white dark:bg-[#0B0F17] overflow-hidden touch-none"
+      className="relative flex-1 min-h-0 w-full bg-white dark:bg-[#000000] overflow-hidden touch-none"
     >
       {/* OHLCV Crosshair Readout + Active Indicators Legend */}
       <div className="pointer-events-none absolute top-3 left-3 right-14 z-20 flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">
+          <span className="font-semibold text-slate-900 dark:text-neutral-100">
             {meta?.symbol || symbol}
           </span>
           {meta?.exchange && (
-            <span className="text-slate-500 dark:text-slate-400">
+            <span className="text-slate-500 dark:text-neutral-400">
               {meta.exchange}
               {meta.currency ? ` · ${meta.currency}` : ''}
             </span>
           )}
           {activeBar && (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-tabular">
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-neutral-400">
                 O <span className={isBarUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{formatPrice(activeBar.open)}</span>
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-neutral-400">
                 H <span className={isBarUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{formatPrice(activeBar.high)}</span>
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-neutral-400">
                 L <span className={isBarUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{formatPrice(activeBar.low)}</span>
               </span>
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-neutral-400">
                 C <span className={isBarUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{formatPrice(activeBar.close)}</span>
               </span>
               {barDeltaPct !== null && (
@@ -1412,8 +1446,8 @@ export function PriceChart({
                   {barDeltaPct.toFixed(2)}%
                 </span>
               )}
-              <span className="text-slate-500 dark:text-slate-400">
-                Vol <span className="text-slate-700 dark:text-slate-300">{formatVolume(activeBar.volume)}</span>
+              <span className="text-slate-500 dark:text-neutral-400">
+                Vol <span className="text-slate-700 dark:text-neutral-300">{formatVolume(activeBar.volume)}</span>
               </span>
             </div>
           )}
@@ -1446,8 +1480,8 @@ export function PriceChart({
                   key={config.instanceId}
                   className={`inline-flex items-center gap-1.5 py-0.5 ${
                     config.visible
-                      ? 'text-slate-700 dark:text-slate-300'
-                      : 'text-slate-400 dark:text-slate-500'
+                      ? 'text-slate-700 dark:text-neutral-300'
+                      : 'text-slate-400 dark:text-neutral-500'
                   }`}
                 >
                   <span
@@ -1500,7 +1534,7 @@ export function PriceChart({
 
       {/* Replay / Active drawing placement hint */}
       {replayPickingStartBar ? (
-        <div className="pointer-events-none absolute top-3 right-20 z-20 px-2.5 py-1 rounded bg-sky-500 text-slate-950 text-[11px] font-semibold shadow">
+        <div className="pointer-events-none absolute top-3 right-20 z-20 px-2.5 py-1 rounded bg-sky-500 text-neutral-950 text-[11px] font-semibold shadow">
           Click any bar on the chart to start Replay
         </div>
       ) : activeTool !== 'cursor' ? (
@@ -1526,32 +1560,54 @@ export function PriceChart({
       {/* Chart Canvas */}
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Fit to content button */}
+      {/* Bottom-right chart zoom & fit controls */}
       {candles.length > 0 && (
-        <button
+        <div
           data-chart-ui="true"
-          type="button"
-          onClick={handleFitContent}
           onPointerDown={(e) => e.stopPropagation()}
-          title="Fit chart to loaded candles"
-          aria-label="Fit chart to loaded candles"
-          className="absolute bottom-9 right-16 z-20 w-8 h-8 flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#111827]/90 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          className="absolute bottom-9 right-16 z-20 flex items-center gap-1"
         >
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
+          <button
+            type="button"
+            onClick={() => handleZoom('out')}
+            title="Decrease graph size (zoom out)"
+            aria-label="Decrease graph size"
+            className="w-8 h-8 flex items-center justify-center rounded-md border border-slate-200 dark:border-neutral-800 bg-white/90 dark:bg-[#0A0A0A]/90 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleZoom('in')}
+            title="Increase graph size (zoom in)"
+            aria-label="Increase graph size"
+            className="w-8 h-8 flex items-center justify-center rounded-md border border-slate-200 dark:border-neutral-800 bg-white/90 dark:bg-[#0A0A0A]/90 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleFitContent}
+            title="Fit chart to loaded candles"
+            aria-label="Fit chart to loaded candles"
+            className="w-8 h-8 flex items-center justify-center rounded-md border border-slate-200 dark:border-neutral-800 bg-white/90 dark:bg-[#0A0A0A]/90 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Required TradingView Lightweight Charts attribution + hidden drawings unhide */}
       <div
         data-chart-ui="true"
         onPointerDown={(e) => e.stopPropagation()}
-        className="absolute bottom-2 left-3 z-20 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400"
+        className="absolute bottom-2 left-3 z-20 flex items-center gap-2 text-[11px] text-slate-500 dark:text-neutral-400"
       >
         <a
           href="https://www.tradingview.com/"
           target="_blank"
           rel="noopener noreferrer"
-          className="hover:text-slate-900 dark:hover:text-slate-200 underline underline-offset-2 transition-colors"
+          className="hover:text-slate-900 dark:hover:text-neutral-200 underline underline-offset-2 transition-colors"
         >
           Charts by TradingView
         </a>
@@ -1573,8 +1629,8 @@ export function PriceChart({
 
       {/* Loading overlay */}
       {loading && candles.length === 0 && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/85 dark:bg-[#0B0F17]/85 px-4">
-          <div className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-slate-300">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/85 dark:bg-[#000000]/85 px-4">
+          <div className="flex items-center gap-2.5 text-sm text-slate-600 dark:text-neutral-300">
             <RefreshCw className="w-4 h-4 animate-spin text-sky-500" />
             <span>Loading {symbol} ({interval}) candles...</span>
           </div>
@@ -1583,17 +1639,17 @@ export function PriceChart({
 
       {/* Error / Empty state when no candles are available */}
       {!loading && candles.length === 0 && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/95 dark:bg-[#0B0F17]/95 px-6 text-center">
-          <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mb-1.5">
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-white/95 dark:bg-[#000000]/95 px-6 text-center">
+          <p className="text-sm font-medium text-slate-900 dark:text-neutral-100 mb-1.5">
             {error ? `Unable to load ${symbol}` : `No OHLCV candles available for ${symbol}`}
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mb-4">
+          <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mb-4">
             {error || 'Yahoo Finance returned no price bars for this symbol and timeframe.'}
           </p>
           <button
             type="button"
             onClick={onRetry}
-            className="h-10 px-4 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors cursor-pointer"
+            className="h-10 px-4 rounded-lg bg-sky-500 hover:bg-sky-400 text-neutral-950 text-xs font-semibold transition-colors cursor-pointer"
           >
             Retry fetch
           </button>

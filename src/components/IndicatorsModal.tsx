@@ -66,7 +66,7 @@ function IndicatorParamControl({
     const numVal = typeof value === 'number' ? value : field.defaultValue;
     return (
       <label className="flex items-center justify-between gap-3 text-xs">
-        <span className="text-slate-600 dark:text-slate-300">{field.label}</span>
+        <span className="text-slate-600 dark:text-neutral-300">{field.label}</span>
         <input
           type="number"
           min={field.min}
@@ -79,7 +79,7 @@ function IndicatorParamControl({
             const clamped = Math.max(field.min, Math.min(field.max, parsed));
             onChange(clamped);
           }}
-          className="w-24 h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 font-mono-tabular text-right focus:outline-none focus:ring-2 focus:ring-sky-500"
+          className="w-24 h-8 px-2 rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#000000] text-slate-900 dark:text-neutral-100 font-mono-tabular text-right focus:outline-none focus:ring-2 focus:ring-sky-500"
         />
       </label>
     );
@@ -89,11 +89,11 @@ function IndicatorParamControl({
     const srcVal = typeof value === 'string' ? value : field.defaultValue;
     return (
       <label className="flex items-center justify-between gap-3 text-xs">
-        <span className="text-slate-600 dark:text-slate-300">{field.label}</span>
+        <span className="text-slate-600 dark:text-neutral-300">{field.label}</span>
         <select
           value={srcVal}
           onChange={(e) => onChange(e.target.value)}
-          className="w-28 h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          className="w-28 h-8 px-2 rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#000000] text-slate-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
         >
           {PRICE_SOURCES.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -108,7 +108,7 @@ function IndicatorParamControl({
   const colorVal = typeof value === 'string' ? value : field.defaultValue;
   return (
     <div className="flex items-center justify-between gap-3 text-xs">
-      <span className="text-slate-600 dark:text-slate-300">{field.label}</span>
+      <span className="text-slate-600 dark:text-neutral-300">{field.label}</span>
       <div className="flex items-center gap-1.5">
         {QUICK_COLORS.slice(0, 5).map((swatch) => (
           <button
@@ -119,7 +119,7 @@ function IndicatorParamControl({
             className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
               colorVal.toLowerCase() === swatch.toLowerCase()
                 ? 'border-slate-900 dark:border-white scale-110'
-                : 'border-slate-300 dark:border-slate-700'
+                : 'border-slate-300 dark:border-neutral-700'
             }`}
             style={{ backgroundColor: swatch }}
           />
@@ -129,7 +129,7 @@ function IndicatorParamControl({
           value={colorVal}
           onChange={(e) => onChange(e.target.value)}
           aria-label={field.label}
-          className="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer"
+          className="w-7 h-7 rounded border border-slate-200 dark:border-neutral-800 bg-transparent cursor-pointer"
         />
       </div>
     </div>
@@ -200,7 +200,7 @@ export function IndicatorsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-slate-950/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-16 px-3 sm:px-4 bg-black/70 backdrop-blur-xs"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -209,16 +209,16 @@ export function IndicatorsModal({
         role="dialog"
         aria-modal="true"
         aria-label="Technical Indicators"
-        className="w-full max-w-4xl max-h-[82dvh] flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-2xl overflow-hidden"
+        className="w-full max-w-4xl max-h-[82dvh] flex flex-col rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+        <div className="shrink-0 flex items-center justify-between gap-4 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-neutral-800">
           <div className="flex items-center gap-2.5">
             <Activity className="w-4 h-4 text-sky-500 shrink-0" />
-            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-neutral-100">
               Indicators & Studies
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-tabular">
+            <span className="text-xs text-slate-500 dark:text-neutral-400 font-mono-tabular">
               · {activeIndicators.length}/12 active
             </span>
           </div>
@@ -226,17 +226,17 @@ export function IndicatorsModal({
             type="button"
             onClick={onClose}
             aria-label="Close indicators"
-            className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="w-9 h-9 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body: 2-column desktop split (Library + Active Settings) */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-neutral-800 overflow-hidden">
           {/* Left: Indicator Search & Catalog */}
           <div className="md:col-span-6 flex flex-col min-h-0 overflow-hidden">
-            <div className="shrink-0 p-3.5 sm:p-4 space-y-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F17]/40">
+            <div className="shrink-0 p-3.5 sm:p-4 space-y-2.5 border-b border-slate-200 dark:border-neutral-800 bg-slate-50/70 dark:bg-[#000000]/60">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
@@ -245,11 +245,11 @@ export function IndicatorsModal({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search indicators (SMA, EMA, RSI, MACD...)"
-                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#000000] text-xs sm:text-sm text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
-              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#0B0F17] border border-slate-200 dark:border-slate-800 overflow-x-auto">
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-[#000000] border border-slate-200 dark:border-neutral-800 overflow-x-auto">
                 {CATEGORIES.map((cat) => {
                   const selected = cat === category;
                   return (
@@ -259,8 +259,8 @@ export function IndicatorsModal({
                       onClick={() => setCategory(cat)}
                       className={`flex-1 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                         selected
-                          ? 'bg-white dark:bg-[#1E293B] text-sky-600 dark:text-sky-400 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-white dark:bg-[#171717] text-sky-600 dark:text-sky-400 shadow-xs'
+                          : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200'
                       }`}
                     >
                       {cat}
@@ -270,9 +270,9 @@ export function IndicatorsModal({
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-neutral-800/70">
               {filteredPlugins.length === 0 ? (
-                <div className="py-12 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="py-12 px-4 text-center text-xs text-slate-500 dark:text-neutral-400">
                   No indicators match "{query}".
                 </div>
               ) : (
@@ -282,18 +282,18 @@ export function IndicatorsModal({
                   return (
                     <div
                       key={plugin.id}
-                      className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                      className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-neutral-800/40 transition-colors"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                          <span className="text-sm font-medium text-slate-900 dark:text-neutral-100 truncate">
                             {plugin.name}
                           </span>
                           <span className="text-[11px] font-mono-tabular text-sky-600 dark:text-sky-400 shrink-0">
                             {plugin.shortName}
                           </span>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-neutral-400">
                           <span>{plugin.category}</span>
                           <span aria-hidden="true">·</span>
                           <span>{plugin.pane === 'overlay' ? 'Price overlay' : 'Separate pane'}</span>
@@ -306,7 +306,7 @@ export function IndicatorsModal({
                             </>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400 leading-relaxed">
                           {plugin.description}
                         </p>
                       </div>
@@ -320,7 +320,7 @@ export function IndicatorsModal({
                             setExpandedInstanceId(newId);
                           }
                         }}
-                        className="shrink-0 h-8 px-3 rounded-md bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                        className="shrink-0 h-8 px-3 rounded-md bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-950 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add</span>
@@ -333,23 +333,23 @@ export function IndicatorsModal({
           </div>
 
           {/* Right: Active Indicators & Editable Settings */}
-          <div className="md:col-span-6 flex flex-col min-h-0 overflow-hidden bg-slate-50/40 dark:bg-[#0B0F17]/20">
-            <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          <div className="md:col-span-6 flex flex-col min-h-0 overflow-hidden bg-slate-50/40 dark:bg-[#000000]/40">
+            <div className="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700 dark:text-neutral-200">
                 Active on chart
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] text-slate-500 dark:text-neutral-400">
                 Click gear icon to adjust inputs
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200/80 dark:divide-slate-800/80">
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200/80 dark:divide-neutral-800/80">
               {activeIndicators.length === 0 ? (
                 <div className="py-12 px-5 text-center space-y-2">
-                  <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <p className="text-xs font-medium text-slate-700 dark:text-neutral-300">
                     No active indicators yet
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+                  <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-xs mx-auto">
                     Add SMA, EMA, RSI, MACD, Bollinger Bands, or ATR from the list to overlay studies or add sub-panes.
                   </p>
                 </div>
@@ -367,7 +367,7 @@ export function IndicatorsModal({
                         : '#38BDF8';
 
                   return (
-                    <div key={inst.instanceId} className="bg-white/60 dark:bg-[#111827]/60">
+                    <div key={inst.instanceId} className="bg-white/60 dark:bg-[#0A0A0A]/80">
                       <div className="px-4 py-2.5 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
@@ -375,10 +375,10 @@ export function IndicatorsModal({
                             style={{ backgroundColor: swatch }}
                           />
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            <div className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
                               {title}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400">
                               {plugin.pane === 'overlay' ? 'Overlay' : 'Sub-pane'}
                               {!inst.visible ? ' · Hidden' : ''}
                             </div>
@@ -391,7 +391,7 @@ export function IndicatorsModal({
                             onClick={() => onToggleIndicatorVisibility(inst.instanceId)}
                             title={inst.visible ? 'Hide indicator' : 'Show indicator'}
                             aria-label={inst.visible ? 'Hide indicator' : 'Show indicator'}
-                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                           >
                             {inst.visible ? (
                               <Eye className="w-3.5 h-3.5" />
@@ -412,7 +412,7 @@ export function IndicatorsModal({
                             className={`w-8 h-8 inline-flex items-center justify-center rounded-md transition-colors cursor-pointer ${
                               isExpanded
                                 ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                                : 'text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-800'
                             }`}
                           >
                             <Settings2 className="w-3.5 h-3.5" />
@@ -423,7 +423,7 @@ export function IndicatorsModal({
                             onClick={() => onRemoveIndicator(inst.instanceId)}
                             title="Remove indicator"
                             aria-label="Remove indicator"
-                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            className="w-8 h-8 inline-flex items-center justify-center rounded-md text-slate-500 dark:text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -431,7 +431,7 @@ export function IndicatorsModal({
                       </div>
 
                       {isExpanded && (
-                        <div className="px-4 pb-3.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2.5">
+                        <div className="px-4 pb-3.5 pt-2 border-t border-slate-100 dark:border-neutral-800/80 space-y-2.5">
                           {plugin.inputs.map((field) => (
                             <IndicatorParamControl
                               key={field.key}
@@ -455,7 +455,7 @@ export function IndicatorsModal({
                                   createIndicatorDefaultParams(plugin.id)
                                 )
                               }
-                              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-neutral-200 cursor-pointer"
                             >
                               <RotateCcw className="w-3 h-3" />
                               <span>Reset defaults</span>

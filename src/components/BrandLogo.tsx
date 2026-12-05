@@ -43,7 +43,7 @@ export function BrandLogo({
         {/* Chamfered outer precision bezel */}
         <path
           d="M16 4H48L60 16V48L48 60H16L4 48V16L16 4Z"
-          className="fill-slate-900 dark:fill-[#0F172A]"
+          className="fill-slate-900 dark:fill-[#000000]"
           stroke={`url(#${gradId})`}
           strokeWidth="2.5"
         />
@@ -77,7 +77,7 @@ export function BrandLogo({
 
       {showWordmark && (
         <span
-          className={`${textSize} text-slate-900 dark:text-slate-100 whitespace-nowrap`}
+          className={`${textSize} text-slate-900 dark:text-neutral-100 whitespace-nowrap`}
           style={{ fontFamily: 'var(--font-display)' }}
         >
           ChartBazaa<span className="text-amber-500 dark:text-amber-400">₹</span>

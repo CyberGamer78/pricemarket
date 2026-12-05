@@ -50,7 +50,7 @@ const textTool: DrawingToolPlugin = {
 
     ctx.save();
     const box = measureTextBox(ctx, drawing, x, y);
-    const bgColor = helpers.theme === 'dark' ? 'rgba(17, 24, 39, 0.88)' : 'rgba(255, 255, 255, 0.92)';
+    const bgColor = helpers.theme === 'dark' ? 'rgba(0, 0, 0, 0.9)' : 'rgba(255, 255, 255, 0.92)';
     const borderColor = helpers.selected
       ? '#38BDF8'
       : hexToRgba(drawing.style.color, helpers.theme === 'dark' ? 0.35 : 0.45);

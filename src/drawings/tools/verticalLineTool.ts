@@ -41,7 +41,7 @@ const verticalLineTool: DrawingToolPlugin = {
     ctx.roundRect(boxX, boxY, boxW, boxH, 4);
     ctx.fill();
 
-    ctx.fillStyle = '#0B0F17';
+    ctx.fillStyle = '#000000';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, boxX + boxW / 2, boxY + boxH / 2 + 0.5);

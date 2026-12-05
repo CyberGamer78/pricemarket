@@ -204,7 +204,7 @@ export function LeftDrawingBar({
     <aside
       ref={railRef}
       aria-label="Drawing tools"
-      className="relative z-30 w-11 sm:w-12 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111827] flex flex-col items-center py-2 gap-1 select-none"
+      className="relative z-30 w-11 sm:w-12 shrink-0 border-r border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] flex flex-col items-center py-2 gap-1 select-none"
     >
       <div className="w-full flex flex-col items-center gap-1 overflow-y-auto no-scrollbar">
         {DRAWING_TOOL_GROUPS.map((group) => {
@@ -229,8 +229,8 @@ export function LeftDrawingBar({
                 isGroupOpen
                   ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
                   : hasActiveTool || hasActiveUtility
-                    ? 'bg-white dark:bg-[#0B0F17] text-sky-600 dark:text-sky-400 border border-slate-200 dark:border-slate-700/80'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
+                    ? 'bg-white dark:bg-[#171717] text-sky-600 dark:text-sky-400 border border-slate-200 dark:border-neutral-700'
+                    : 'text-slate-600 dark:text-neutral-300 hover:bg-slate-200/60 dark:hover:bg-neutral-800/70'
               }`}
             >
               <ToolIcon name={displayItem.iconName} className="w-4 h-4" />
@@ -245,7 +245,7 @@ export function LeftDrawingBar({
         })}
 
         {/* Direct quick Magnet indicator button for single-tap access */}
-        <div className="w-6 h-px bg-slate-200 dark:bg-slate-800 my-1 shrink-0" aria-hidden="true" />
+        <div className="w-6 h-px bg-slate-200 dark:bg-neutral-800 my-1 shrink-0" aria-hidden="true" />
         <button
           type="button"
           onClick={onToggleMagnet}
@@ -255,7 +255,7 @@ export function LeftDrawingBar({
           className={`w-10 h-10 flex items-center justify-center rounded-md transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
             magnetEnabled
               ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30'
-              : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/70'
+              : 'text-slate-500 dark:text-neutral-400 hover:bg-slate-200/60 dark:hover:bg-neutral-800/70'
           }`}
         >
           <Magnet className="w-4 h-4" />
@@ -268,10 +268,10 @@ export function LeftDrawingBar({
           role="menu"
           aria-label={openGroup.label}
           style={{ top: `${flyoutTop}px` }}
-          className="absolute left-full ml-1.5 w-64 max-w-[calc(100vw-3.75rem)] rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-xl py-1.5 z-40"
+          className="absolute left-full ml-1.5 w-64 max-w-[calc(100vw-3.75rem)] rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] shadow-xl py-1.5 z-40"
         >
-          <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+          <div className="px-3 py-1.5 border-b border-slate-100 dark:border-neutral-800 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-900 dark:text-neutral-100 truncate">
               {openGroup.label}
             </span>
           </div>
@@ -294,12 +294,12 @@ export function LeftDrawingBar({
                   onClick={() => handleSelectItem(openGroup.id, item)}
                   className={`w-full min-h-11 sm:min-h-10 px-3 py-2 flex items-center justify-between gap-3 text-left text-xs transition-colors ${
                     !item.available
-                      ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed opacity-70'
+                      ? 'text-slate-400 dark:text-neutral-500 cursor-not-allowed opacity-70'
                       : isDisabled
-                        ? 'text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                        ? 'text-slate-400 dark:text-neutral-500 cursor-not-allowed'
                         : isToolActive || isUtilOn
                           ? 'bg-sky-500/12 text-sky-600 dark:text-sky-400 font-medium cursor-pointer'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 cursor-pointer'
+                          : 'text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800/70 cursor-pointer'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -308,7 +308,7 @@ export function LeftDrawingBar({
                   </span>
 
                   {!item.available && (
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap shrink-0">
+                    <span className="text-[11px] text-slate-400 dark:text-neutral-500 whitespace-nowrap shrink-0">
                       Coming soon
                     </span>
                   )}

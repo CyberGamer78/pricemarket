@@ -754,7 +754,7 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="h-dvh flex items-center justify-center bg-slate-50 dark:bg-[#0B0F17] text-xs text-slate-500 dark:text-slate-400">
+      <div className="h-dvh flex items-center justify-center bg-slate-50 dark:bg-[#000000] text-xs text-slate-500 dark:text-neutral-400">
         Loading ChartBazaa₹...
       </div>
     );
@@ -784,7 +784,7 @@ export default function App() {
   const activeAlertCount = alerts.filter((a) => a.active).length;
 
   return (
-    <div className="h-dvh flex flex-col bg-white dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 overflow-hidden">
+    <div className="h-dvh flex flex-col bg-white dark:bg-[#000000] text-slate-900 dark:text-neutral-100 overflow-hidden">
       <TopToolbar
         symbol={symbol}
         interval={interval}
@@ -940,19 +940,19 @@ export default function App() {
           {triggeredToasts.map((toast) => (
             <div
               key={toast.toastId}
-              className="pointer-events-auto rounded-lg border border-amber-500/40 bg-white dark:bg-[#111827] shadow-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-2.5"
+              className="pointer-events-auto rounded-lg border border-amber-500/40 bg-white dark:bg-[#0A0A0A] shadow-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-2.5"
             >
               <div className="flex items-start gap-2 min-w-0">
                 <BellRing className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900 dark:text-slate-100 font-mono-tabular">
+                  <div className="font-semibold text-slate-900 dark:text-neutral-100 font-mono-tabular">
                     {toast.symbol} · {toast.condition} {toast.targetPrice}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="mt-0.5 text-[11px] text-slate-500 dark:text-neutral-400">
                     Price reached {toast.triggerPrice.toFixed(2)} · Triggered while open
                   </div>
                   {toast.note && (
-                    <div className="mt-1 text-[11px] text-slate-700 dark:text-slate-300 truncate">
+                    <div className="mt-1 text-[11px] text-slate-700 dark:text-neutral-300 truncate">
                       {toast.note}
                     </div>
                   )}

@@ -68,7 +68,7 @@ export function ReplayControlBar({
   return (
     <div
       onPointerDown={(e) => e.stopPropagation()}
-      className="shrink-0 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111827] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 z-30"
+      className="shrink-0 border-t border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-[#000000] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 z-30"
     >
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -76,8 +76,8 @@ export function ReplayControlBar({
           onClick={onTogglePickStartBar}
           className={`h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
             pickingStartBar
-              ? 'border-sky-500 bg-sky-500 text-slate-950 font-semibold'
-              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-600'
+              ? 'border-sky-500 bg-sky-500 text-neutral-950 font-semibold'
+              : 'border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-neutral-200 hover:border-slate-300 dark:hover:border-neutral-700'
           }`}
         >
           <Crosshair className="w-3.5 h-3.5 shrink-0" />
@@ -91,7 +91,7 @@ export function ReplayControlBar({
             disabled={atStart || total === 0}
             title="Step back 1 bar"
             aria-label="Step back 1 bar"
-            className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <SkipBack className="w-3.5 h-3.5" />
           </button>
@@ -102,7 +102,7 @@ export function ReplayControlBar({
             disabled={total === 0 || (atEnd && !playing)}
             title={playing ? 'Pause replay' : 'Play replay'}
             aria-label={playing ? 'Pause replay' : 'Play replay'}
-            className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="h-8 px-3 inline-flex items-center gap-1.5 rounded-md bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
           >
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
             <span>{playing ? 'Pause' : 'Play'}</span>
@@ -114,20 +114,20 @@ export function ReplayControlBar({
             disabled={atEnd || total === 0}
             title="Step forward 1 bar"
             aria-label="Step forward 1 bar"
-            className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-700 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Speed selector */}
-        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-neutral-400">
           <span className="hidden sm:inline">Speed</span>
           <select
             value={speed}
             onChange={(e) => onChangeSpeed(Number(e.target.value) as ReplaySpeed)}
             aria-label="Replay speed"
-            className="h-8 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-xs font-mono-tabular text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+            className="h-8 px-2 rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-xs font-mono-tabular text-slate-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
           >
             {REPLAY_SPEEDS.map((sp) => (
               <option key={sp} value={sp}>
@@ -150,7 +150,7 @@ export function ReplayControlBar({
             aria-label="Replay bar position"
             className="flex-1 accent-sky-500 cursor-pointer"
           />
-          <span className="text-xs font-mono-tabular text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
+          <span className="text-xs font-mono-tabular text-slate-700 dark:text-neutral-200 whitespace-nowrap shrink-0">
             Bar {clampedIdx + 1}/{total}
           </span>
         </div>
@@ -158,8 +158,8 @@ export function ReplayControlBar({
 
       {/* Right timestamp, causal guarantee note, Exit */}
       <div className="flex items-center gap-2.5 text-xs ml-auto">
-        <div className="hidden xl:flex items-center gap-2 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          <span className="font-mono-tabular text-slate-700 dark:text-slate-200">
+        <div className="hidden xl:flex items-center gap-2 text-slate-500 dark:text-neutral-400 whitespace-nowrap">
+          <span className="font-mono-tabular text-slate-700 dark:text-neutral-200">
             {formatReplayTimestamp(currentBar?.time, timezone)}
           </span>
           <span aria-hidden="true">·</span>
@@ -169,7 +169,7 @@ export function ReplayControlBar({
         <button
           type="button"
           onClick={onExit}
-          className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B0F17] text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+          className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-neutral-800 bg-white dark:bg-[#0A0A0A] text-slate-600 dark:text-neutral-300 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
         >
           <X className="w-3.5 h-3.5" />
           <span>Exit Replay</span>
