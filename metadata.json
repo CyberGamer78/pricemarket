@@ -1,0 +1,6 @@
+{
+  "name": "Kandel",
+  "description": "Focused personal financial charting web app with Yahoo Finance OHLCV candles, Indian market support, and MongoDB Atlas caching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
