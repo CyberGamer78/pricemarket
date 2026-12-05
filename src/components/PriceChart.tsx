@@ -254,6 +254,8 @@ export function PriceChart({
   const alertPriceLinesRef = useRef<IPriceLine[]>([]);
   const paperPriceLinesRef = useRef<IPriceLine[]>([]);
   const prevFitKeyRef = useRef<string>('');
+  const prevRenderKeyRef = useRef<string>('');
+  const prevRenderedCandlesRef = useRef<CandleBar[]>([]);
   const prevReplayRef = useRef<boolean>(false);
 
   const candlesRef = useRef<CandleBar[]>(candles);
@@ -651,22 +653,61 @@ export function PriceChart({
             : 'rgba(239, 68, 68, 0.42)',
     }));
 
-    candleSeries.setData(candleData);
-    volumeSeries.setData(volumeData);
-    setHoverBar(null);
-
     const fitKey = `${symbol}::${interval}`;
+    const renderKey = `${symbol}::${interval}::${theme}`;
+    const seriesChanged = prevFitKeyRef.current !== fitKey;
     const shouldFit =
       candles.length > 0 &&
-      (prevFitKeyRef.current !== fitKey || (prevReplayRef.current && !replayActive));
+      (seriesChanged || (prevReplayRef.current && !replayActive));
+
+    const prevCandles = prevRenderedCandlesRef.current;
+    const canIncrementalUpdate =
+      prevRenderKeyRef.current === renderKey &&
+      !shouldFit &&
+      prevCandles.length > 0 &&
+      candles.length >= prevCandles.length &&
+      candles.length - prevCandles.length <= 2 &&
+      candles[0].time === prevCandles[0].time &&
+      candles[prevCandles.length - 1].time >= prevCandles[prevCandles.length - 1].time &&
+      (prevCandles.length < 2 ||
+        (candles[prevCandles.length - 2].time === prevCandles[prevCandles.length - 2].time &&
+          candles[prevCandles.length - 2].close === prevCandles[prevCandles.length - 2].close));
+
+    if (canIncrementalUpdate) {
+      try {
+        for (let i = prevCandles.length - 1; i < candles.length; i++) {
+          candleSeries.update(candleData[i]);
+          volumeSeries.update(volumeData[i]);
+        }
+      } catch {
+        candleSeries.setData(candleData);
+        volumeSeries.setData(volumeData);
+      }
+    } else {
+      candleSeries.setData(candleData);
+      volumeSeries.setData(volumeData);
+    }
+
+    if (seriesChanged || candles.length === 0) {
+      setHoverBar(null);
+    } else {
+      setHoverBar((prev) => {
+        if (!prev) return null;
+        return candles.find((bar) => bar.time === prev.time) ?? null;
+      });
+    }
 
     if (shouldFit) {
       chart.timeScale().fitContent();
     }
     if (candles.length > 0) {
       prevFitKeyRef.current = fitKey;
+      prevRenderKeyRef.current = renderKey;
+      prevRenderedCandlesRef.current = candles;
     } else {
       prevFitKeyRef.current = '';
+      prevRenderKeyRef.current = '';
+      prevRenderedCandlesRef.current = [];
     }
     prevReplayRef.current = replayActive;
     scheduleRedraw();

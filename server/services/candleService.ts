@@ -19,6 +19,7 @@ interface MemoryCacheEntry {
 export class CandleService {
   private provider: DataProvider;
   private memoryCache = new Map<string, MemoryCacheEntry>();
+  private lastMongoSnapshot = new Map<string, CandleBar[]>();
 
   constructor(provider: DataProvider) {
     this.provider = provider;
@@ -32,27 +33,35 @@ export class CandleService {
     const spec = TIMEFRAME_SPECS[interval];
     const useMongo = isMongoConnected();
     const forceRefresh = Boolean(options.forceRefresh);
+    const cacheKey = `${symbol}::${interval}`;
 
-    const cached = useMongo
-      ? await this.readFromMongo(symbol, interval)
-      : this.readFromMemory(symbol, interval);
+    let cached: MemoryCacheEntry | null = null;
+    if (!forceRefresh) {
+      cached = useMongo
+        ? await this.readFromMongo(symbol, interval)
+        : this.readFromMemory(symbol, interval);
 
-    const now = Date.now();
-    const isFresh =
-      cached !== null &&
-      cached.candles.length > 0 &&
-      now - cached.lastUpdatedAt.getTime() < spec.freshnessMs;
+      if (useMongo && cached && cached.candles.length > 0) {
+        this.rememberMongoSnapshot(cacheKey, cached.candles);
+      }
 
-    if (!forceRefresh && isFresh && cached) {
-      return {
-        symbol,
-        interval,
-        candles: cached.candles,
-        meta: cached.meta,
-        lastUpdated: cached.lastUpdatedAt.toISOString(),
-        source: 'cache',
-        storageMode: useMongo ? 'mongodb' : 'memory',
-      };
+      const now = Date.now();
+      const isFresh =
+        cached !== null &&
+        cached.candles.length > 0 &&
+        now - cached.lastUpdatedAt.getTime() < spec.freshnessMs;
+
+      if (isFresh && cached) {
+        return {
+          symbol,
+          interval,
+          candles: cached.candles,
+          meta: cached.meta,
+          lastUpdated: cached.lastUpdatedAt.toISOString(),
+          source: 'cache',
+          storageMode: useMongo ? 'mongodb' : 'memory',
+        };
+      }
     }
 
     try {
@@ -63,7 +72,17 @@ export class CandleService {
 
       if (live.candles.length > 0) {
         if (useMongo) {
-          await this.writeToMongo(symbol, interval, live.candles, live.meta, fetchedAt, expiresAt);
+          const previous = cached?.candles ?? this.lastMongoSnapshot.get(cacheKey) ?? null;
+          await this.writeToMongo(
+            symbol,
+            interval,
+            live.candles,
+            live.meta,
+            fetchedAt,
+            expiresAt,
+            previous
+          );
+          this.rememberMongoSnapshot(cacheKey, live.candles);
         } else {
           this.writeToMemory(symbol, interval, live.candles, live.meta, fetchedAt, expiresAt);
         }
@@ -79,15 +98,21 @@ export class CandleService {
         storageMode: useMongo ? 'mongodb' : 'memory',
       };
     } catch (err) {
-      if (cached && cached.candles.length > 0) {
+      const fallback =
+        cached ??
+        (useMongo
+          ? await this.readFromMongo(symbol, interval)
+          : this.readFromMemory(symbol, interval));
+
+      if (fallback && fallback.candles.length > 0) {
         const message =
           err instanceof Error ? err.message : 'Upstream market data temporarily unavailable.';
         return {
           symbol,
           interval,
-          candles: cached.candles,
-          meta: cached.meta,
-          lastUpdated: cached.lastUpdatedAt.toISOString(),
+          candles: fallback.candles,
+          meta: fallback.meta,
+          lastUpdated: fallback.lastUpdatedAt.toISOString(),
           source: 'cache-stale',
           storageMode: useMongo ? 'mongodb' : 'memory',
           warning: `${message} Showing cached data.`,
@@ -102,6 +127,17 @@ export class CandleService {
         502,
         true
       );
+    }
+  }
+
+  private rememberMongoSnapshot(key: string, candles: CandleBar[]): void {
+    this.lastMongoSnapshot.delete(key);
+    this.lastMongoSnapshot.set(key, candles);
+    if (this.lastMongoSnapshot.size > 60) {
+      const oldestKey = this.lastMongoSnapshot.keys().next().value;
+      if (oldestKey) {
+        this.lastMongoSnapshot.delete(oldestKey);
+      }
     }
   }
 
@@ -139,9 +175,29 @@ export class CandleService {
     candles: CandleBar[],
     meta: InstrumentMeta,
     fetchedAt: Date,
-    expiresAt: Date | null
+    expiresAt: Date | null,
+    previousCandles: CandleBar[] | null
   ): Promise<void> {
-    const ops = candles.map((bar) => ({
+    let changedCandles = candles;
+    if (previousCandles && previousCandles.length > 0) {
+      const prevByTime = new Map<number, CandleBar>();
+      for (const bar of previousCandles) {
+        prevByTime.set(bar.time, bar);
+      }
+      changedCandles = candles.filter((bar) => {
+        const prev = prevByTime.get(bar.time);
+        return (
+          !prev ||
+          prev.open !== bar.open ||
+          prev.high !== bar.high ||
+          prev.low !== bar.low ||
+          prev.close !== bar.close ||
+          prev.volume !== bar.volume
+        );
+      });
+    }
+
+    const ops = changedCandles.map((bar) => ({
       updateOne: {
         filter: { symbol, interval, time: bar.time },
         update: {

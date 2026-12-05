@@ -177,6 +177,13 @@ export default function App() {
   const paperInFlightRef = useRef<Set<string>>(new Set());
   const activeIndicatorsRef = useRef<ActiveIndicatorConfig[]>(activeIndicators);
   activeIndicatorsRef.current = activeIndicators;
+  const activeSeriesKeyRef = useRef<string>(`${symbol}::${interval}`);
+  activeSeriesKeyRef.current = `${symbol}::${interval}`;
+  const chartRequestSeqRef = useRef(0);
+  const latestAppliedSeqRef = useRef(0);
+  const foregroundLoadsRef = useRef(0);
+  const silentPollInFlightRef = useRef(false);
+  const lastChartFetchAtRef = useRef(0);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -373,18 +380,50 @@ export default function App() {
   );
 
   const loadChart = useCallback(
-    async (targetSymbol: string, targetInterval: Timeframe, forceRefresh = false) => {
-      setLoading(true);
-      setError(null);
-      setWarning(null);
+    async (
+      targetSymbol: string,
+      targetInterval: Timeframe,
+      options: { forceRefresh?: boolean; silent?: boolean } = {}
+    ) => {
+      const forceRefresh = Boolean(options.forceRefresh);
+      const silent = Boolean(options.silent);
+      if (silent && silentPollInFlightRef.current) return;
+
+      const expectedKey = `${targetSymbol}::${targetInterval}`;
+      const seq = ++chartRequestSeqRef.current;
+
+      if (silent) {
+        silentPollInFlightRef.current = true;
+      } else {
+        foregroundLoadsRef.current += 1;
+        setLoading(true);
+        setError(null);
+        setWarning(null);
+      }
+
       try {
         const res = await fetchCandles(targetSymbol, targetInterval, forceRefresh);
+        if (activeSeriesKeyRef.current !== expectedKey || seq < latestAppliedSeqRef.current) {
+          return;
+        }
+        latestAppliedSeqRef.current = seq;
+        lastChartFetchAtRef.current = Date.now();
+
         setCandles(res.candles);
         setMeta(res.meta);
         setLastUpdated(res.lastUpdated);
         setSource(res.source);
         setStorageMode(res.storageMode);
-        setWarning(res.warning ?? null);
+        setError(null);
+        if (!silent) {
+          setWarning(res.warning ?? null);
+        } else if (res.warning) {
+          setWarning(res.warning);
+        } else {
+          setWarning((prev) =>
+            prev && prev.includes('Showing cached data.') ? null : prev
+          );
+        }
 
         const lastBar = res.candles.length > 0 ? res.candles[res.candles.length - 1] : null;
         const latestPrice = res.meta?.regularMarketPrice ?? (lastBar ? lastBar.close : null);
@@ -399,10 +438,19 @@ export default function App() {
           setUser(null);
           return;
         }
-        setCandles([]);
-        setError(err instanceof Error ? err.message : 'Unable to load chart data.');
+        if (!silent && activeSeriesKeyRef.current === expectedKey) {
+          setCandles([]);
+          setError(err instanceof Error ? err.message : 'Unable to load chart data.');
+        }
       } finally {
-        setLoading(false);
+        if (silent) {
+          silentPollInFlightRef.current = false;
+        } else {
+          foregroundLoadsRef.current = Math.max(0, foregroundLoadsRef.current - 1);
+          if (foregroundLoadsRef.current === 0) {
+            setLoading(false);
+          }
+        }
       }
     },
     [evaluatePriceForSymbol, evaluatePaperForBar]
@@ -413,10 +461,42 @@ export default function App() {
     setReplayActive(false);
     setReplayPickingStartBar(false);
     setReplayPlaying(false);
-    void loadChart(symbol, interval, false);
+    void loadChart(symbol, interval, { forceRefresh: false });
   }, [user, symbol, interval, loadChart]);
 
-  // Live in-app polling while open whenever active alerts, paper positions, or open paper orders exist
+  // Automatic real-time candle polling for the active chart while the tab is visible
+  useEffect(() => {
+    if (!user || replayActive) return;
+
+    const pollMs =
+      interval === '1m'
+        ? 5_000
+        : interval === '5m' || interval === '15m' || interval === '1h'
+          ? 10_000
+          : 15_000;
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void loadChart(symbol, interval, { forceRefresh: true, silent: true });
+    }, pollMs);
+
+    function handleResumeRefresh() {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastChartFetchAtRef.current < 3_000) return;
+      void loadChart(symbol, interval, { forceRefresh: true, silent: true });
+    }
+
+    document.addEventListener('visibilitychange', handleResumeRefresh);
+    window.addEventListener('focus', handleResumeRefresh);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleResumeRefresh);
+      window.removeEventListener('focus', handleResumeRefresh);
+    };
+  }, [user, symbol, interval, replayActive, loadChart]);
+
+  // Background polling for additional symbols with active price alerts or open paper positions/orders
   useEffect(() => {
     if (!user) return;
     const timer = window.setInterval(() => {
@@ -427,13 +507,12 @@ export default function App() {
         ...(paperAcct?.positions.map((p) => p.symbol) ?? []),
         ...(paperAcct?.orders.filter((o) => o.status === 'open').map((o) => o.symbol) ?? []),
       ];
-      const activeSymbols = Array.from(new Set([...alertSymbols, ...paperSymbols]));
-      if (activeSymbols.length === 0) return;
+      const watchedAltSymbols = Array.from(new Set([...alertSymbols, ...paperSymbols])).filter(
+        (s) => s !== symbol
+      );
+      if (watchedAltSymbols.length === 0) return;
 
-      if (activeSymbols.includes(symbol) && !replayActive) {
-        void loadChart(symbol, interval, true);
-      }
-      for (const altSym of activeSymbols.filter((s) => s !== symbol).slice(0, 3)) {
+      for (const altSym of watchedAltSymbols.slice(0, 3)) {
         void fetchCandles(altSym, '1d', true)
           .then((res) => {
             const latest =
@@ -449,7 +528,7 @@ export default function App() {
       }
     }, 45_000);
     return () => window.clearInterval(timer);
-  }, [user, symbol, interval, replayActive, loadChart, evaluatePriceForSymbol, evaluatePaperForBar]);
+  }, [user, symbol, evaluatePriceForSymbol, evaluatePaperForBar]);
 
   // Load saved drawings per user + symbol from MongoDB
   useEffect(() => {
@@ -1049,7 +1128,7 @@ export default function App() {
         onRedo={handleRedo}
         onOpenSearch={() => setSearchOpen(true)}
         onChangeInterval={handleChangeInterval}
-        onRefresh={() => void loadChart(symbol, interval, true)}
+        onRefresh={() => void loadChart(symbol, interval, { forceRefresh: true })}
         onToggleTheme={handleToggleTheme}
         onLogout={handleLogout}
       />
@@ -1120,7 +1199,7 @@ export default function App() {
           onToggleIndicatorVisibility={handleToggleIndicatorVisibility}
           onRemoveIndicator={handleRemoveIndicator}
           onPickReplayStartBar={handlePickReplayStartBar}
-          onRetry={() => void loadChart(symbol, interval, true)}
+          onRetry={() => void loadChart(symbol, interval, { forceRefresh: true })}
           onSelectDrawing={setSelectedDrawingId}
           onAddDrawing={handleAddDrawing}
           onUpdateDrawingAnchors={handleUpdateDrawingAnchors}
