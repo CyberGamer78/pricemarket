@@ -206,6 +206,7 @@ interface IndicatorSeriesHandle {
     plotId: string;
     type: 'line' | 'histogram';
     api: ISeriesApi<'Line'> | ISeriesApi<'Histogram'>;
+    lastPlotData: Array<{ time: number; value: number; color?: string }>;
   }>;
   refLines: IPriceLine[];
 }
@@ -576,8 +577,9 @@ export function PriceChart({
           const epoch = toEpochSeconds(time);
           if (epoch === null) return '';
           const d = new Date(epoch * 1000);
+          const displayTz = intraday ? timezone : 'UTC';
           return new Intl.DateTimeFormat('en-GB', {
-            timeZone: timezone,
+            timeZone: displayTz,
             day: '2-digit',
             month: 'short',
             year: intraday ? undefined : '2-digit',
@@ -595,27 +597,28 @@ export function PriceChart({
           const epoch = toEpochSeconds(time);
           if (epoch === null) return '';
           const d = new Date(epoch * 1000);
+          const displayTz = intraday ? timezone : 'UTC';
           if (tickMarkType === 0) {
             return new Intl.DateTimeFormat('en-US', {
-              timeZone: timezone,
+              timeZone: displayTz,
               year: 'numeric',
             }).format(d);
           }
           if (tickMarkType === 1) {
             return new Intl.DateTimeFormat('en-US', {
-              timeZone: timezone,
+              timeZone: displayTz,
               month: 'short',
             }).format(d);
           }
           if (tickMarkType === 2 || !intraday) {
             return new Intl.DateTimeFormat('en-GB', {
-              timeZone: timezone,
+              timeZone: displayTz,
               day: '2-digit',
               month: 'short',
             }).format(d);
           }
           return new Intl.DateTimeFormat('en-GB', {
-            timeZone: timezone,
+            timeZone: displayTz,
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
@@ -671,11 +674,28 @@ export function PriceChart({
       candles[prevCandles.length - 1].time >= prevCandles[prevCandles.length - 1].time &&
       (prevCandles.length < 2 ||
         (candles[prevCandles.length - 2].time === prevCandles[prevCandles.length - 2].time &&
-          candles[prevCandles.length - 2].close === prevCandles[prevCandles.length - 2].close));
+          candles[prevCandles.length - 2].open === prevCandles[prevCandles.length - 2].open &&
+          candles[prevCandles.length - 2].high === prevCandles[prevCandles.length - 2].high &&
+          candles[prevCandles.length - 2].low === prevCandles[prevCandles.length - 2].low &&
+          candles[prevCandles.length - 2].close === prevCandles[prevCandles.length - 2].close &&
+          candles[prevCandles.length - 2].volume === prevCandles[prevCandles.length - 2].volume));
 
     if (canIncrementalUpdate) {
       try {
         for (let i = prevCandles.length - 1; i < candles.length; i++) {
+          const prevBar = prevCandles[i];
+          const nextBar = candles[i];
+          if (
+            prevBar &&
+            prevBar.time === nextBar.time &&
+            prevBar.open === nextBar.open &&
+            prevBar.high === nextBar.high &&
+            prevBar.low === nextBar.low &&
+            prevBar.close === nextBar.close &&
+            prevBar.volume === nextBar.volume
+          ) {
+            continue;
+          }
           candleSeries.update(candleData[i]);
           volumeSeries.update(volumeData[i]);
         }
@@ -786,14 +806,24 @@ export function PriceChart({
               lastValueVisible: false,
               priceLineVisible: false,
             });
+            const initialPlotData = plot.data.map((pt) => ({
+              time: pt.time,
+              value: pt.value,
+              color: pt.color ?? plot.color,
+            }));
             histSeries.setData(
-              plot.data.map((pt) => ({
+              initialPlotData.map((pt) => ({
                 time: pt.time as UTCTimestamp,
                 value: pt.value,
-                color: pt.color ?? plot.color,
+                color: pt.color,
               }))
             );
-            seriesList.push({ plotId: plot.id, type: 'histogram', api: histSeries });
+            seriesList.push({
+              plotId: plot.id,
+              type: 'histogram',
+              api: histSeries,
+              lastPlotData: initialPlotData,
+            });
           } else {
             const lwLineStyle =
               plot.lineStyle === 'dashed'
@@ -810,13 +840,22 @@ export function PriceChart({
               priceLineVisible: false,
               crosshairMarkerVisible: true,
             });
+            const initialPlotData = plot.data.map((pt) => ({
+              time: pt.time,
+              value: pt.value,
+            }));
             lineSeries.setData(
-              plot.data.map((pt) => ({
+              initialPlotData.map((pt) => ({
                 time: pt.time as UTCTimestamp,
                 value: pt.value,
               }))
             );
-            seriesList.push({ plotId: plot.id, type: 'line', api: lineSeries });
+            seriesList.push({
+              plotId: plot.id,
+              type: 'line',
+              api: lineSeries,
+              lastPlotData: initialPlotData,
+            });
 
             if (pIdx === 0 && item.result.referenceLines?.length) {
               for (const ref of item.result.referenceLines) {
@@ -853,7 +892,7 @@ export function PriceChart({
       return;
     }
 
-    // Fast in-place update when structure matches (e.g., during Replay playback or numeric setting edit)
+    // Fast in-place update when structure matches (using series.update() for live ticks)
     for (const item of visibleItems) {
       const handle = indicatorHandlesRef.current.find(
         (h) => h.instanceId === item.config.instanceId
@@ -862,22 +901,97 @@ export function PriceChart({
       for (const plot of item.result.plots) {
         const s = handle.seriesList.find((x) => x.plotId === plot.id);
         if (!s) continue;
+
+        const prevData = s.lastPlotData;
+        const nextData = plot.data.map((pt) => ({
+          time: pt.time,
+          value: pt.value,
+          ...(s.type === 'histogram' ? { color: pt.color ?? plot.color } : {}),
+        }));
+
+        const canUpdateIndicator =
+          prevData.length > 0 &&
+          nextData.length >= prevData.length &&
+          nextData.length - prevData.length <= 2 &&
+          nextData[0].time === prevData[0].time &&
+          nextData[prevData.length - 1].time >= prevData[prevData.length - 1].time &&
+          (prevData.length < 2 ||
+            (nextData[prevData.length - 2].time === prevData[prevData.length - 2].time &&
+              nextData[prevData.length - 2].value === prevData[prevData.length - 2].value &&
+              nextData[prevData.length - 2].color === prevData[prevData.length - 2].color));
+
         if (s.type === 'histogram') {
-          (s.api as ISeriesApi<'Histogram'>).setData(
-            plot.data.map((pt) => ({
-              time: pt.time as UTCTimestamp,
-              value: pt.value,
-              color: pt.color ?? plot.color,
-            }))
-          );
+          const histApi = s.api as ISeriesApi<'Histogram'>;
+          if (canUpdateIndicator) {
+            try {
+              for (let i = prevData.length - 1; i < nextData.length; i++) {
+                const prevPt = prevData[i];
+                const nextPt = nextData[i];
+                if (
+                  prevPt &&
+                  prevPt.time === nextPt.time &&
+                  prevPt.value === nextPt.value &&
+                  prevPt.color === nextPt.color
+                ) {
+                  continue;
+                }
+                histApi.update({
+                  time: nextPt.time as UTCTimestamp,
+                  value: nextPt.value,
+                  color: nextPt.color,
+                });
+              }
+            } catch {
+              histApi.setData(
+                nextData.map((pt) => ({
+                  time: pt.time as UTCTimestamp,
+                  value: pt.value,
+                  color: pt.color,
+                }))
+              );
+            }
+          } else {
+            histApi.setData(
+              nextData.map((pt) => ({
+                time: pt.time as UTCTimestamp,
+                value: pt.value,
+                color: pt.color,
+              }))
+            );
+          }
         } else {
-          (s.api as ISeriesApi<'Line'>).setData(
-            plot.data.map((pt) => ({
-              time: pt.time as UTCTimestamp,
-              value: pt.value,
-            }))
-          );
+          const lineApi = s.api as ISeriesApi<'Line'>;
+          if (canUpdateIndicator) {
+            try {
+              for (let i = prevData.length - 1; i < nextData.length; i++) {
+                const prevPt = prevData[i];
+                const nextPt = nextData[i];
+                if (prevPt && prevPt.time === nextPt.time && prevPt.value === nextPt.value) {
+                  continue;
+                }
+                lineApi.update({
+                  time: nextPt.time as UTCTimestamp,
+                  value: nextPt.value,
+                });
+              }
+            } catch {
+              lineApi.setData(
+                nextData.map((pt) => ({
+                  time: pt.time as UTCTimestamp,
+                  value: pt.value,
+                }))
+              );
+            }
+          } else {
+            lineApi.setData(
+              nextData.map((pt) => ({
+                time: pt.time as UTCTimestamp,
+                value: pt.value,
+              }))
+            );
+          }
         }
+        s.lastPlotData = nextData;
       }
     }
   }, [computedIndicators, scheduleRedraw]);

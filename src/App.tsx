@@ -10,6 +10,7 @@ import { PriceChart } from './components/PriceChart';
 import { ReplayControlBar, type ReplaySpeed } from './components/ReplayControlBar';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
 import { TopToolbar } from './components/TopToolbar';
+import { mergeRefreshedCandles, normalizeCandles } from '../shared/candleTime';
 import type { DrawingAnchor, DrawingObject, DrawingToolId } from './drawings/types';
 import { createIndicatorDefaultParams, getIndicatorPlugin } from './indicators/registry';
 import type { ActiveIndicatorConfig, IndicatorParams } from './indicators/types';
@@ -179,6 +180,9 @@ export default function App() {
   activeIndicatorsRef.current = activeIndicators;
   const activeSeriesKeyRef = useRef<string>(`${symbol}::${interval}`);
   activeSeriesKeyRef.current = `${symbol}::${interval}`;
+  const candlesRef = useRef<CandleBar[]>(candles);
+  candlesRef.current = candles;
+  const loadedSeriesKeyRef = useRef<string>('');
   const chartRequestSeqRef = useRef(0);
   const latestAppliedSeqRef = useRef(0);
   const foregroundLoadsRef = useRef(0);
@@ -409,7 +413,16 @@ export default function App() {
         latestAppliedSeqRef.current = seq;
         lastChartFetchAtRef.current = Date.now();
 
-        setCandles(res.candles);
+        const bucketOpts = { timezone: res.meta?.timezone };
+        const isSameLoadedSeries =
+          loadedSeriesKeyRef.current === expectedKey && candlesRef.current.length > 0;
+        const nextCandles =
+          isSameLoadedSeries && forceRefresh
+            ? mergeRefreshedCandles(candlesRef.current, res.candles, targetInterval, bucketOpts)
+            : normalizeCandles(res.candles, targetInterval, bucketOpts);
+
+        loadedSeriesKeyRef.current = expectedKey;
+        setCandles(nextCandles);
         setMeta(res.meta);
         setLastUpdated(res.lastUpdated);
         setSource(res.source);
@@ -425,7 +438,7 @@ export default function App() {
           );
         }
 
-        const lastBar = res.candles.length > 0 ? res.candles[res.candles.length - 1] : null;
+        const lastBar = nextCandles.length > 0 ? nextCandles[nextCandles.length - 1] : null;
         const latestPrice = res.meta?.regularMarketPrice ?? (lastBar ? lastBar.close : null);
         if (latestPrice !== null && Number.isFinite(latestPrice)) {
           setPriceBook((prev) => ({ ...prev, [targetSymbol]: latestPrice }));

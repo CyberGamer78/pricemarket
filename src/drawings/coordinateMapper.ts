@@ -198,7 +198,7 @@ export function createCoordinateMapper(params: {
     const d = new Date(timeSec * 1000);
     try {
       return new Intl.DateTimeFormat('en-GB', {
-        timeZone: timezone,
+        timeZone: intraday ? timezone : 'UTC',
         day: '2-digit',
         month: 'short',
         year: intraday ? undefined : '2-digit',

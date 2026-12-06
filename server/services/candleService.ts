@@ -1,3 +1,4 @@
+import { mergeRefreshedCandles, normalizeCandles } from '../../shared/candleTime.ts';
 import { CandleModel, SeriesMetaModel } from '../db/models.ts';
 import { isMongoConnected } from '../db/mongo.ts';
 import { DataProviderError, type DataProvider } from '../providers/DataProvider.ts';
@@ -69,29 +70,48 @@ export class CandleService {
       const fetchedAt = new Date();
       const expiresAt =
         spec.intradayTtlMs !== null ? new Date(fetchedAt.getTime() + spec.intradayTtlMs) : null;
+      const bucketOpts = { timezone: live.meta.timezone };
 
-      if (live.candles.length > 0) {
+      const normalizedLive = normalizeCandles(live.candles, interval, bucketOpts);
+
+      let previous: CandleBar[] | null = null;
+      if (useMongo) {
+        previous = cached?.candles ?? this.lastMongoSnapshot.get(cacheKey) ?? null;
+        if (!previous) {
+          previous = await this.readTailFromMongo(symbol, interval, live.meta.timezone);
+        }
+      } else {
+        previous = cached?.candles ?? this.readFromMemory(symbol, interval)?.candles ?? null;
+      }
+
+      const candles =
+        normalizedLive.length > 0
+          ? previous && previous.length > 0
+            ? mergeRefreshedCandles(previous, normalizedLive, interval, bucketOpts)
+            : normalizedLive
+          : previous ?? [];
+
+      if (candles.length > 0) {
         if (useMongo) {
-          const previous = cached?.candles ?? this.lastMongoSnapshot.get(cacheKey) ?? null;
           await this.writeToMongo(
             symbol,
             interval,
-            live.candles,
+            candles,
             live.meta,
             fetchedAt,
             expiresAt,
             previous
           );
-          this.rememberMongoSnapshot(cacheKey, live.candles);
+          this.rememberMongoSnapshot(cacheKey, candles);
         } else {
-          this.writeToMemory(symbol, interval, live.candles, live.meta, fetchedAt, expiresAt);
+          this.writeToMemory(symbol, interval, candles, live.meta, fetchedAt, expiresAt);
         }
       }
 
       return {
         symbol,
         interval,
-        candles: live.candles,
+        candles,
         meta: live.meta,
         lastUpdated: fetchedAt.toISOString(),
         source: 'live',
@@ -141,6 +161,21 @@ export class CandleService {
     }
   }
 
+  private async readTailFromMongo(
+    symbol: string,
+    interval: Timeframe,
+    timezone?: string
+  ): Promise<CandleBar[] | null> {
+    const docs = await CandleModel.find({ symbol, interval })
+      .sort({ time: -1 })
+      .limit(10)
+      .select({ _id: 0, time: 1, open: 1, high: 1, low: 1, close: 1, volume: 1 })
+      .lean();
+
+    if (docs.length === 0) return null;
+    return normalizeCandles(docs, interval, { timezone });
+  }
+
   private async readFromMongo(symbol: string, interval: Timeframe): Promise<MemoryCacheEntry | null> {
     const [metaDoc, candleDocs] = await Promise.all([
       SeriesMetaModel.findOne({ symbol, interval }).lean(),
@@ -154,8 +189,8 @@ export class CandleService {
       return null;
     }
 
-    return {
-      candles: candleDocs.map((doc) => ({
+    const candles = normalizeCandles(
+      candleDocs.map((doc) => ({
         time: doc.time,
         open: doc.open,
         high: doc.high,
@@ -163,6 +198,16 @@ export class CandleService {
         close: doc.close,
         volume: doc.volume,
       })),
+      interval,
+      { timezone: metaDoc.meta.timezone }
+    );
+
+    if (candles.length === 0) {
+      return null;
+    }
+
+    return {
+      candles,
       meta: metaDoc.meta,
       lastUpdatedAt: new Date(metaDoc.lastUpdatedAt),
       expiresAt: metaDoc.expiresAt ? new Date(metaDoc.expiresAt) : null,

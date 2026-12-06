@@ -1,3 +1,7 @@
+import {
+  getExchangeHourOffsetSeconds,
+  normalizeCandles,
+} from '../../shared/candleTime.ts';
 import type {
   CandleBar,
   CandleFetchResult,
@@ -27,6 +31,12 @@ interface YahooChartResponse {
         regularMarketPrice?: number;
         chartPreviousClose?: number;
         previousClose?: number;
+        currentTradingPeriod?: {
+          regular?: {
+            start?: number;
+            end?: number;
+          };
+        };
       };
       timestamp?: number[];
       indicators?: {
@@ -187,7 +197,7 @@ export class YahooFinanceProvider implements DataProvider {
           throw new DataProviderError(`No chart data returned for "${symbol}".`, 404, false);
         }
 
-        return this.parseChartResult(symbol, result);
+        return this.parseChartResult(symbol, interval, result);
       } catch (err) {
         if (err instanceof DataProviderError && !err.retryable) {
           throw err;
@@ -212,6 +222,7 @@ export class YahooFinanceProvider implements DataProvider {
 
   private parseChartResult(
     requestedSymbol: string,
+    interval: Timeframe,
     result: NonNullable<NonNullable<YahooChartResponse['chart']>['result']>[number]
   ): CandleFetchResult {
     const rawMeta = result.meta ?? {};
@@ -223,7 +234,7 @@ export class YahooFinanceProvider implements DataProvider {
     const closes = quote.close ?? [];
     const volumes = quote.volume ?? [];
 
-    const deduped = new Map<number, CandleBar>();
+    const rawPoints: CandleBar[] = [];
 
     for (let i = 0; i < timestamps.length; i++) {
       const time = timestamps[i];
@@ -253,7 +264,7 @@ export class YahooFinanceProvider implements DataProvider {
           ? rawVolume
           : 0;
 
-      deduped.set(Math.trunc(time), {
+      rawPoints.push({
         time: Math.trunc(time),
         open,
         high,
@@ -263,7 +274,19 @@ export class YahooFinanceProvider implements DataProvider {
       });
     }
 
-    const candles = Array.from(deduped.values()).sort((a, b) => a.time - b.time);
+    const timezone = rawMeta.exchangeTimezoneName || 'UTC';
+    const regularStart = rawMeta.currentTradingPeriod?.regular?.start;
+    const hourOffsetSeconds =
+      typeof regularStart === 'number' &&
+      Number.isFinite(regularStart) &&
+      Math.trunc(regularStart) % 900 === 0
+        ? ((Math.trunc(regularStart) % 3600) + 3600) % 3600
+        : getExchangeHourOffsetSeconds(timezone);
+
+    const candles = normalizeCandles(rawPoints, interval, {
+      timezone,
+      hourOffsetSeconds,
+    });
 
     const meta: InstrumentMeta = {
       symbol: (rawMeta.symbol || requestedSymbol).toUpperCase(),
