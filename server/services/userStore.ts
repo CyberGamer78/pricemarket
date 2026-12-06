@@ -17,6 +17,9 @@ export const USER_RESOURCE_LIMITS = {
   maxPaperPositions: 50,
   maxPaperOpenOrders: 100,
   maxPaperOrdersStored: 500,
+  maxPaperAccounts: 15,
+  maxPaperFundTxnsStored: 500,
+  maxPaperArchivesStored: 100,
 } as const;
 
 export class UserQuotaError extends Error {
@@ -68,6 +71,7 @@ export interface UserPreferences {
   lastInterval: string;
   theme: 'dark' | 'light';
   paperCurrency: 'INR' | 'USD';
+  lastPaperAccountId?: string;
   indicators: StoredIndicatorConfig[];
 }
 
@@ -76,6 +80,7 @@ const DEFAULT_PREFS: UserPreferences = {
   lastInterval: '1d',
   theme: 'dark',
   paperCurrency: 'INR',
+  lastPaperAccountId: undefined,
   indicators: [],
 };
 
@@ -338,6 +343,10 @@ export async function getUserPreferences(userId: string): Promise<UserPreference
       lastInterval: doc.lastInterval,
       theme: doc.theme === 'light' ? 'light' : 'dark',
       paperCurrency: doc.paperCurrency === 'USD' ? 'USD' : 'INR',
+      lastPaperAccountId:
+        typeof doc.lastPaperAccountId === 'string' && doc.lastPaperAccountId
+          ? doc.lastPaperAccountId
+          : undefined,
       indicators: Array.isArray(doc.indicators) ? doc.indicators : [],
     };
   }
@@ -355,6 +364,10 @@ export async function saveUserPreferences(
     lastInterval: partial.lastInterval ?? current.lastInterval,
     theme: partial.theme ?? current.theme,
     paperCurrency: partial.paperCurrency ?? current.paperCurrency,
+    lastPaperAccountId:
+      partial.lastPaperAccountId !== undefined
+        ? partial.lastPaperAccountId
+        : current.lastPaperAccountId,
     indicators: partial.indicators ?? current.indicators,
   };
 
@@ -367,6 +380,7 @@ export async function saveUserPreferences(
           lastInterval: next.lastInterval,
           theme: next.theme,
           paperCurrency: next.paperCurrency,
+          lastPaperAccountId: next.lastPaperAccountId ?? '',
           indicators: next.indicators,
           updatedAt: new Date(),
         },

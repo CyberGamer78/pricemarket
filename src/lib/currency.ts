@@ -39,3 +39,12 @@ export function formatOrderPrice(price: number, currency: PaperCurrency): string
       : price.toFixed(4);
   return `${symbol}${formatted}`;
 }
+
+export function formatPaiseMoney(
+  paise: number,
+  currency: PaperCurrency,
+  options?: { signed?: boolean; compactDecimals?: boolean }
+): string {
+  if (!Number.isFinite(paise)) return '—';
+  return formatPaperMoney(paise / 100, currency, options);
+}

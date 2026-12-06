@@ -41,16 +41,31 @@ import {
   type StoredIndicatorConfig,
 } from './server/services/userStore.ts';
 import {
+  ChargeValidationError,
+  INDIAN_BROKER_PRESETS,
+  calculateSegmentChargesPaise,
+  paiseToMajor,
+  priceToPaise,
+  sanitizeBrokerageConfig,
+} from './server/services/paperCharges.ts';
+import {
   PaperTradeError,
+  adjustPaperAccountFundsForUser,
   cancelPaperOrderForUser,
   closePaperPositionForUser,
+  createPaperAccountForUser,
   fillLimitOrderForUser,
+  getPaperAccountDetailForUser,
   getPaperState,
+  isValidAccountId,
   isValidPaperCurrency,
   isValidPaperOrderType,
   isValidPaperSide,
+  isValidTradeSegment,
   placePaperOrder,
   resetPaperAccountForUser,
+  resetPaperAccountWithArchiveForUser,
+  updatePaperAccountSettingsForUser,
   updatePositionProtectionForUser,
   type PaperCurrency,
 } from './server/services/paperStore.ts';
@@ -182,6 +197,7 @@ async function startServer(): Promise<void> {
       lastInterval?: string;
       theme?: 'dark' | 'light';
       paperCurrency?: 'INR' | 'USD';
+      lastPaperAccountId?: string;
       indicators?: StoredIndicatorConfig[];
     } = {};
 
@@ -208,6 +224,13 @@ async function startServer(): Promise<void> {
 
     if (req.body?.paperCurrency === 'INR' || req.body?.paperCurrency === 'USD') {
       updates.paperCurrency = req.body.paperCurrency;
+    }
+
+    if (typeof req.body?.lastPaperAccountId === 'string') {
+      const cleanAccountId = req.body.lastPaperAccountId.trim();
+      if (cleanAccountId === '' || isValidAccountId(cleanAccountId)) {
+        updates.lastPaperAccountId = cleanAccountId;
+      }
     }
 
     if (Array.isArray(req.body?.indicators)) {
@@ -434,6 +457,188 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
+  app.get('/api/paper/presets', wrapAuthMiddleware, (_req: AuthenticatedRequest, res: Response) => {
+    res.json({ presets: INDIAN_BROKER_PRESETS });
+  });
+
+  app.get('/api/paper/accounts', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const requestedAccountId =
+      typeof req.query.accountId === 'string' && req.query.accountId.trim()
+        ? req.query.accountId.trim()
+        : undefined;
+    try {
+      const data = await getPaperAccountDetailForUser(req.user.id, requestedAccountId);
+      res.json({ ...data, presets: INDIAN_BROKER_PRESETS });
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        if (err.statusCode === 404 && requestedAccountId) {
+          const fallback = await getPaperAccountDetailForUser(req.user.id);
+          res.json({ ...fallback, presets: INDIAN_BROKER_PRESETS });
+          return;
+        }
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/accounts', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    try {
+      const result = await createPaperAccountForUser(req.user.id, {
+        name: req.body?.name,
+        startingCapital: req.body?.startingCapital,
+        currency: req.body?.currency,
+        brokerageConfig: req.body?.brokerageConfig,
+      });
+      await saveUserPreferences(req.user.id, {
+        lastPaperAccountId: result.account.id,
+        paperCurrency: result.account.currency,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError || err instanceof UserQuotaError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.patch('/api/paper/accounts/:id/brokerage', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    try {
+      const result = await updatePaperAccountSettingsForUser(req.user.id, String(req.params.id), {
+        name: req.body?.name,
+        brokerageConfig: req.body?.brokerageConfig,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/accounts/:id/funds', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    try {
+      const result = await adjustPaperAccountFundsForUser(req.user.id, String(req.params.id), {
+        type: req.body?.type,
+        amount: req.body?.amount,
+        note: req.body?.note,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/accounts/:id/reset', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    try {
+      const result = await resetPaperAccountWithArchiveForUser(req.user.id, String(req.params.id), {
+        startingCapital: req.body?.startingCapital,
+        confirm: req.body?.confirm,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/paper/charges/preview', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+
+    const segment = isValidTradeSegment(req.body?.segment) ? req.body.segment : 'intraday';
+    if (!isValidPaperSide(req.body?.side)) {
+      res.status(400).json({ error: 'Order side must be buy or sell.' });
+      return;
+    }
+    const quantity = req.body?.quantity;
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) {
+      res.status(400).json({ error: 'Quantity must be between 0 and 1,000,000.' });
+      return;
+    }
+    const price = req.body?.price;
+    if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > 100_000_000) {
+      res.status(400).json({ error: 'Price must be a positive number.' });
+      return;
+    }
+
+    try {
+      let config;
+      if (req.body?.brokerageConfig) {
+        config = sanitizeBrokerageConfig(req.body.brokerageConfig);
+      } else if (typeof req.body?.accountId === 'string' && req.body.accountId.trim()) {
+        const detail = await getPaperAccountDetailForUser(req.user.id, req.body.accountId.trim());
+        config = detail.activeAccount.brokerageConfig;
+      } else {
+        const detail = await getPaperAccountDetailForUser(req.user.id);
+        config = detail.activeAccount.brokerageConfig;
+      }
+
+      const pricePaise = priceToPaise(price, 'Preview price');
+      const segmentCfg = segment === 'intraday' ? config.intraday : config.delivery;
+      const charges = calculateSegmentChargesPaise({
+        config: segmentCfg,
+        side: req.body.side,
+        quantity,
+        pricePaise,
+      });
+
+      res.json({
+        charges,
+        breakdownMajor: {
+          turnover: paiseToMajor(charges.turnoverPaise),
+          brokerage: paiseToMajor(charges.brokeragePaise),
+          stt: paiseToMajor(charges.sttPaise),
+          exchangeTxn: paiseToMajor(charges.exchangeTxnPaise),
+          gst: paiseToMajor(charges.gstPaise),
+          sebi: paiseToMajor(charges.sebiPaise),
+          stampDuty: paiseToMajor(charges.stampDutyPaise),
+          totalCharges: paiseToMajor(charges.totalChargesPaise),
+        },
+      });
+    } catch (err) {
+      if (err instanceof ChargeValidationError || err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  });
+
   app.get('/api/paper', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
     if (!req.user) {
       res.status(401).json({ error: 'Authentication required.' });
@@ -441,8 +646,20 @@ async function startServer(): Promise<void> {
     }
     const rawCurrency = typeof req.query.currency === 'string' ? req.query.currency.toUpperCase() : 'INR';
     const currency: PaperCurrency = isValidPaperCurrency(rawCurrency) ? rawCurrency : 'INR';
-    const account = await getPaperState(req.user.id, currency);
-    res.json({ account });
+    const accountId =
+      typeof req.query.accountId === 'string' && req.query.accountId.trim()
+        ? req.query.accountId.trim()
+        : undefined;
+    try {
+      const account = await getPaperState(req.user.id, currency, accountId);
+      res.json({ account });
+    } catch (err) {
+      if (err instanceof PaperTradeError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
   });
 
   app.post('/api/paper/orders', wrapAuthMiddleware, async (req: AuthenticatedRequest, res: Response) => {
@@ -451,6 +668,10 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    const accountId =
+      typeof req.body?.accountId === 'string' && req.body.accountId.trim()
+        ? req.body.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
     if (!isValidPaperCurrency(rawCurrency)) {
       res.status(400).json({ error: 'Currency must be INR or USD.' });
@@ -463,6 +684,8 @@ async function startServer(): Promise<void> {
       res.status(400).json({ error: 'Invalid ticker symbol.' });
       return;
     }
+
+    const segment = isValidTradeSegment(req.body?.segment) ? req.body.segment : 'delivery';
 
     if (!isValidPaperSide(req.body?.side)) {
       res.status(400).json({ error: 'Order side must be buy or sell.' });
@@ -528,8 +751,10 @@ async function startServer(): Promise<void> {
 
     try {
       const result = await placePaperOrder(req.user.id, {
+        accountId,
         currency: rawCurrency,
         symbol,
+        segment,
         side: req.body.side,
         orderType: req.body.orderType,
         quantity,
@@ -541,7 +766,7 @@ async function startServer(): Promise<void> {
       });
       res.status(201).json(result);
     } catch (err) {
-      if (err instanceof PaperTradeError || err instanceof UserQuotaError) {
+      if (err instanceof PaperTradeError || err instanceof UserQuotaError || err instanceof ChargeValidationError) {
         res.status(err.statusCode).json({ error: err.message });
         return;
       }
@@ -554,9 +779,13 @@ async function startServer(): Promise<void> {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    const accountId =
+      typeof req.body?.accountId === 'string' && req.body.accountId.trim()
+        ? req.body.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
-    if (!isValidPaperCurrency(rawCurrency)) {
-      res.status(400).json({ error: 'Currency must be INR or USD.' });
+    if (!accountId && !isValidPaperCurrency(rawCurrency)) {
+      res.status(400).json({ error: 'Account ID or valid currency (INR or USD) is required.' });
       return;
     }
     const executionPrice = req.body?.executionPrice;
@@ -573,13 +802,13 @@ async function startServer(): Promise<void> {
     try {
       const result = await fillLimitOrderForUser(
         req.user.id,
-        rawCurrency,
+        accountId ?? rawCurrency,
         String(req.params.id),
         executionPrice
       );
       res.json(result);
     } catch (err) {
-      if (err instanceof PaperTradeError) {
+      if (err instanceof PaperTradeError || err instanceof ChargeValidationError) {
         res.status(err.statusCode).json({ error: err.message });
         return;
       }
@@ -592,15 +821,19 @@ async function startServer(): Promise<void> {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    const accountId =
+      typeof req.query.accountId === 'string' && req.query.accountId.trim()
+        ? req.query.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.query.currency === 'string' ? req.query.currency.toUpperCase() : 'INR';
-    if (!isValidPaperCurrency(rawCurrency)) {
+    if (!accountId && !isValidPaperCurrency(rawCurrency)) {
       res.status(400).json({ error: 'Currency must be INR or USD.' });
       return;
     }
     try {
       const account = await cancelPaperOrderForUser(
         req.user.id,
-        rawCurrency,
+        accountId ?? rawCurrency,
         String(req.params.id)
       );
       res.json({ account });
@@ -618,8 +851,12 @@ async function startServer(): Promise<void> {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    const accountId =
+      typeof req.body?.accountId === 'string' && req.body.accountId.trim()
+        ? req.body.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
-    if (!isValidPaperCurrency(rawCurrency)) {
+    if (!accountId && !isValidPaperCurrency(rawCurrency)) {
       res.status(400).json({ error: 'Currency must be INR or USD.' });
       return;
     }
@@ -642,14 +879,14 @@ async function startServer(): Promise<void> {
     try {
       const result = await closePaperPositionForUser(
         req.user.id,
-        rawCurrency,
+        accountId ?? rawCurrency,
         symbol,
         executionPrice,
         note
       );
       res.json(result);
     } catch (err) {
-      if (err instanceof PaperTradeError) {
+      if (err instanceof PaperTradeError || err instanceof ChargeValidationError) {
         res.status(err.statusCode).json({ error: err.message });
         return;
       }
@@ -662,8 +899,12 @@ async function startServer(): Promise<void> {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    const accountId =
+      typeof req.body?.accountId === 'string' && req.body.accountId.trim()
+        ? req.body.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
-    if (!isValidPaperCurrency(rawCurrency)) {
+    if (!accountId && !isValidPaperCurrency(rawCurrency)) {
       res.status(400).json({ error: 'Currency must be INR or USD.' });
       return;
     }
@@ -701,14 +942,14 @@ async function startServer(): Promise<void> {
     try {
       const account = await updatePositionProtectionForUser(
         req.user.id,
-        rawCurrency,
+        accountId ?? rawCurrency,
         symbol,
         stopLoss,
         takeProfit
       );
       res.json({ account });
     } catch (err) {
-      if (err instanceof PaperTradeError) {
+      if (err instanceof PaperTradeError || err instanceof ChargeValidationError) {
         res.status(err.statusCode).json({ error: err.message });
         return;
       }
@@ -721,8 +962,12 @@ async function startServer(): Promise<void> {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+    const accountId =
+      typeof req.body?.accountId === 'string' && req.body.accountId.trim()
+        ? req.body.accountId.trim()
+        : undefined;
     const rawCurrency = typeof req.body?.currency === 'string' ? req.body.currency.toUpperCase() : 'INR';
-    if (!isValidPaperCurrency(rawCurrency)) {
+    if (!accountId && !isValidPaperCurrency(rawCurrency)) {
       res.status(400).json({ error: 'Currency must be INR or USD.' });
       return;
     }
@@ -732,7 +977,7 @@ async function startServer(): Promise<void> {
         : undefined;
 
     try {
-      const account = await resetPaperAccountForUser(req.user.id, rawCurrency, initialBalance);
+      const account = await resetPaperAccountForUser(req.user.id, accountId ?? rawCurrency, initialBalance);
       res.json({ account });
     } catch (err) {
       if (err instanceof PaperTradeError) {

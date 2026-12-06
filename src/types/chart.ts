@@ -60,6 +60,7 @@ export interface UserPreferences {
   lastInterval: Timeframe;
   theme: 'dark' | 'light';
   paperCurrency?: PaperCurrency;
+  lastPaperAccountId?: string;
   indicators?: Array<{
     instanceId: string;
     indicatorId: string;
@@ -97,44 +98,181 @@ export interface AuthSuccessResponse {
   preferences: UserPreferences;
 }
 
+export type TradeSegment = 'intraday' | 'delivery';
+export type BrokerageModelType = 'none' | 'flat' | 'percentage' | 'lower_of_flat_or_pct';
+export type ChargeApplySide = 'both' | 'buy' | 'sell';
+
+export interface StatutoryChargeRule {
+  enabled: boolean;
+  ratePct: number;
+  applyOn: ChargeApplySide;
+}
+
+export interface StatutoryChargesConfig {
+  stt: StatutoryChargeRule;
+  exchangeTxn: StatutoryChargeRule;
+  gst: StatutoryChargeRule;
+  sebi: StatutoryChargeRule;
+  stampDuty: StatutoryChargeRule;
+}
+
+export interface SegmentBrokerageConfig {
+  model: BrokerageModelType;
+  flatPaise: number;
+  percentageRate: number;
+  capPaise: number;
+  statutory: StatutoryChargesConfig;
+}
+
+export interface BrokerageConfig {
+  intraday: SegmentBrokerageConfig;
+  delivery: SegmentBrokerageConfig;
+}
+
+export interface BrokerPlanPreset {
+  id: string;
+  label: string;
+  disclaimer: 'approximate, verify with your broker';
+  description: string;
+  config: BrokerageConfig;
+}
+
+export interface OrderChargeBreakdownPaise {
+  turnoverPaise: number;
+  brokeragePaise: number;
+  sttPaise: number;
+  exchangeTxnPaise: number;
+  gstPaise: number;
+  sebiPaise: number;
+  stampDutyPaise: number;
+  totalChargesPaise: number;
+}
+
+export interface ChargePreviewResponse {
+  charges: OrderChargeBreakdownPaise;
+  breakdownMajor: {
+    turnover: number;
+    brokerage: number;
+    stt: number;
+    exchangeTxn: number;
+    gst: number;
+    sebi: number;
+    stampDuty: number;
+    totalCharges: number;
+  };
+}
+
 export type PaperOrderSide = 'buy' | 'sell';
 export type PaperOrderType = 'market' | 'limit';
 export type PaperOrderStatus = 'open' | 'filled' | 'cancelled';
+export type PaperFundTxnType = 'initial' | 'deposit' | 'withdrawal' | 'reset';
 
 export interface PaperPosition {
   symbol: string;
+  segment: TradeSegment;
   side: 'long' | 'short';
   quantity: number;
+  avgPricePaise: number;
   avgPrice: number;
+  entryChargesPaise: number;
+  stopLossPaise: number | null;
   stopLoss: number | null;
+  takeProfitPaise: number | null;
   takeProfit: number | null;
   openedAt: string;
 }
 
 export interface PaperOrder {
   id: string;
+  accountId: string;
   currency: PaperCurrency;
   symbol: string;
+  segment: TradeSegment;
   side: PaperOrderSide;
   orderType: PaperOrderType;
   quantity: number;
+  requestedPricePaise: number;
   requestedPrice: number;
+  filledPricePaise: number | null;
   filledPrice: number | null;
   status: PaperOrderStatus;
+  grossPnlPaise: number;
+  charges: OrderChargeBreakdownPaise;
+  netPnlPaise: number;
   realizedPnl: number;
+  stopLossPaise: number | null;
   stopLoss: number | null;
+  takeProfitPaise: number | null;
   takeProfit: number | null;
   note?: string;
   createdAt: string;
   filledAt: string | null;
 }
 
-export interface PaperAccountState {
+export interface PaperFundTransaction {
+  id: string;
+  accountId: string;
+  type: PaperFundTxnType;
+  amountPaise: number;
+  amount: number;
+  balanceAfterPaise: number;
+  balanceAfter: number;
+  note?: string;
+  createdAt: string;
+}
+
+export interface PaperAccountArchive {
+  id: string;
+  accountId: string;
+  accountName: string;
   currency: PaperCurrency;
+  startingCapitalPaise: number;
+  netDepositedPaise: number;
+  endingCashPaise: number;
+  realizedGrossPnlPaise: number;
+  totalChargesPaise: number;
+  realizedNetPnlPaise: number;
+  ordersCount: number;
+  positionsCount: number;
+  newStartingCapitalPaise: number;
+  archivedAt: string;
+}
+
+export interface PaperAccountSummary {
+  id: string;
+  name: string;
+  currency: PaperCurrency;
+  startingCapitalPaise: number;
+  netDepositedPaise: number;
+  cashBalancePaise: number;
+  realizedGrossPnlPaise: number;
+  totalChargesPaise: number;
+  realizedNetPnlPaise: number;
   initialBalance: number;
   cashBalance: number;
   realizedPnl: number;
+  positionsCount: number;
+  updatedAt: string;
+}
+
+export interface PaperAccountState {
+  id: string;
+  name: string;
+  currency: PaperCurrency;
+  startingCapitalPaise: number;
+  netDepositedPaise: number;
+  cashBalancePaise: number;
+  realizedGrossPnlPaise: number;
+  totalChargesPaise: number;
+  realizedNetPnlPaise: number;
+  initialBalance: number;
+  cashBalance: number;
+  realizedPnl: number;
+  brokerageConfig: BrokerageConfig;
   positions: PaperPosition[];
   orders: PaperOrder[];
+  fundTransactions: PaperFundTransaction[];
+  archives: PaperAccountArchive[];
+  createdAt: string;
   updatedAt: string;
 }

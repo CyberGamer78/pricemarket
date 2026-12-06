@@ -16,24 +16,27 @@ import { createIndicatorDefaultParams, getIndicatorPlugin } from './indicators/r
 import type { ActiveIndicatorConfig, IndicatorParams } from './indicators/types';
 import {
   ApiError,
+  adjustPaperAccountFunds,
   cancelPaperOrder,
   closePaperPosition,
   createAlert,
+  createPaperAccount,
   deleteAlert,
   fetchAlerts,
   fetchAuthStatus,
   fetchCandles,
   fetchDrawings,
-  fetchPaperAccount,
+  fetchPaperAccounts,
   fetchUserPreferences,
   fillPaperOrder,
   logoutSession,
   placePaperOrder,
-  resetPaperAccount,
+  resetPaperAccountWithArchive,
   saveUserPreferences,
   setAuthToken,
   syncDrawings,
   updateAlert,
+  updatePaperAccountSettings,
   updatePaperPositionProtection,
 } from './lib/api';
 import { formatOrderPrice } from './lib/currency';
@@ -43,14 +46,18 @@ import type {
   AuthStatusResponse,
   AuthSuccessResponse,
   AuthUser,
+  BrokerPlanPreset,
+  BrokerageConfig,
   CandleBar,
   InstrumentMeta,
   PaperAccountState,
+  PaperAccountSummary,
   PaperCurrency,
   PaperOrderSide,
   PaperOrderType,
   PriceAlert,
   Timeframe,
+  TradeSegment,
 } from './types/chart';
 
 const MAX_HISTORY = 100;
@@ -163,6 +170,8 @@ export default function App() {
 
   // Paper Trading state (INR / ₹ default)
   const [paperCurrency, setPaperCurrency] = useState<PaperCurrency>('INR');
+  const [paperAccounts, setPaperAccounts] = useState<PaperAccountSummary[]>([]);
+  const [paperPresets, setPaperPresets] = useState<BrokerPlanPreset[]>([]);
   const [paperAccount, setPaperAccount] = useState<PaperAccountState | null>(null);
   const [paperLoading, setPaperLoading] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
@@ -200,22 +209,23 @@ export default function App() {
       setUser(status.user);
       if (status.authenticated && status.user) {
         const prefs = await fetchUserPreferences();
-        const initialCurrency: PaperCurrency = prefs.paperCurrency === 'USD' ? 'USD' : 'INR';
         setSymbol(prefs.lastSymbol);
         setInterval(prefs.lastInterval);
         setTheme(prefs.theme);
-        setPaperCurrency(initialCurrency);
         setActiveIndicators(
           Array.isArray(prefs.indicators)
             ? prefs.indicators.filter((i) => Boolean(getIndicatorPlugin(i.indicatorId)))
             : []
         );
-        const [userAlerts, paperState] = await Promise.all([
+        const [userAlerts, paperBundle] = await Promise.all([
           fetchAlerts(),
-          fetchPaperAccount(initialCurrency),
+          fetchPaperAccounts(prefs.lastPaperAccountId),
         ]);
         setAlerts(userAlerts);
-        setPaperAccount(paperState);
+        setPaperAccounts(paperBundle.accounts);
+        setPaperAccount(paperBundle.activeAccount);
+        setPaperPresets(paperBundle.presets);
+        setPaperCurrency(paperBundle.activeAccount.currency);
       }
     } catch {
       setUser(null);
@@ -320,7 +330,7 @@ export default function App() {
 
         paperInFlightRef.current.add(key);
         try {
-          const res = await fillPaperOrder(order.id, acct.currency, execPrice);
+          const res = await fillPaperOrder(order.id, acct.currency, execPrice, acct.id);
           setPaperAccount(res.account);
           setWarning(
             `Paper ${order.side === 'buy' ? 'Buy' : 'Sell'} Limit filled: ${order.quantity} ${order.symbol} @ ${formatOrderPrice(res.order.filledPrice ?? execPrice, acct.currency)}`
@@ -337,7 +347,7 @@ export default function App() {
       const pos = latestAcct?.positions.find((p) => p.symbol === targetSymbol);
       if (!latestAcct || !pos) return;
 
-      const posKey = `sltp:${latestAcct.currency}:${pos.symbol}`;
+      const posKey = `sltp:${latestAcct.id}:${pos.symbol}`;
       if (paperInFlightRef.current.has(posKey)) return;
 
       let triggerPrice: number | null = null;
@@ -367,7 +377,8 @@ export default function App() {
             latestAcct.currency,
             pos.symbol,
             triggerPrice,
-            reason
+            reason,
+            latestAcct.id
           );
           setPaperAccount(res.account);
           setWarning(
@@ -871,21 +882,93 @@ export default function App() {
   }
 
   // Paper Trading handlers
-  async function handleChangePaperCurrency(nextCurrency: PaperCurrency) {
-    setPaperCurrency(nextCurrency);
+  function syncPaperSummaryForActive(nextAccount: PaperAccountState) {
+    setPaperAccount(nextAccount);
+    setPaperCurrency(nextAccount.currency);
+    setPaperAccounts((prev) =>
+      prev.map((a) =>
+        a.id === nextAccount.id
+          ? {
+              ...a,
+              name: nextAccount.name,
+              startingCapitalPaise: nextAccount.startingCapitalPaise,
+              netDepositedPaise: nextAccount.netDepositedPaise,
+              cashBalancePaise: nextAccount.cashBalancePaise,
+              realizedGrossPnlPaise: nextAccount.realizedGrossPnlPaise,
+              totalChargesPaise: nextAccount.totalChargesPaise,
+              realizedNetPnlPaise: nextAccount.realizedNetPnlPaise,
+              initialBalance: nextAccount.initialBalance,
+              cashBalance: nextAccount.cashBalance,
+              realizedPnl: nextAccount.realizedPnl,
+              positionsCount: nextAccount.positions.length,
+              updatedAt: nextAccount.updatedAt,
+            }
+          : a
+      )
+    );
+  }
+
+  async function handleSelectPaperAccount(accountId: string) {
     setPaperLoading(true);
-    if (user) {
-      void saveUserPreferences({ paperCurrency: nextCurrency }).catch(() => {});
-    }
     try {
-      const nextAcct = await fetchPaperAccount(nextCurrency);
-      setPaperAccount(nextAcct);
+      const bundle = await fetchPaperAccounts(accountId);
+      setPaperAccounts(bundle.accounts);
+      setPaperAccount(bundle.activeAccount);
+      setPaperPresets(bundle.presets);
+      setPaperCurrency(bundle.activeAccount.currency);
+      if (user) {
+        void saveUserPreferences({
+          lastPaperAccountId: bundle.activeAccount.id,
+          paperCurrency: bundle.activeAccount.currency,
+        }).catch(() => {});
+      }
     } finally {
       setPaperLoading(false);
     }
   }
 
+  async function handleCreatePaperAccount(payload: {
+    name: string;
+    startingCapital: number;
+    currency: PaperCurrency;
+    brokerageConfig?: BrokerageConfig;
+  }) {
+    const res = await createPaperAccount(payload);
+    setPaperAccounts(res.accounts);
+    setPaperAccount(res.account);
+    setPaperCurrency(res.account.currency);
+  }
+
+  async function handleSavePaperAccountSettings(
+    accountId: string,
+    payload: { name?: string; brokerageConfig: BrokerageConfig }
+  ) {
+    const res = await updatePaperAccountSettings(accountId, payload);
+    setPaperAccounts(res.accounts);
+    setPaperAccount(res.account);
+    setPaperCurrency(res.account.currency);
+  }
+
+  async function handleAdjustPaperFunds(
+    accountId: string,
+    payload: { type: 'deposit' | 'withdrawal'; amount: number; note?: string }
+  ) {
+    const res = await adjustPaperAccountFunds(accountId, payload);
+    setPaperAccounts(res.accounts);
+    setPaperAccount(res.account);
+  }
+
+  async function handleResetPaperWithArchive(
+    accountId: string,
+    payload: { startingCapital: number; confirm: boolean }
+  ) {
+    const res = await resetPaperAccountWithArchive(accountId, payload);
+    setPaperAccounts(res.accounts);
+    setPaperAccount(res.account);
+  }
+
   async function handlePlacePaperOrder(payload: {
+    segment: TradeSegment;
     side: PaperOrderSide;
     orderType: PaperOrderType;
     quantity: number;
@@ -893,9 +976,12 @@ export default function App() {
     stopLoss?: number | null;
     takeProfit?: number | null;
   }) {
+    const activeId = paperAccountRef.current?.id;
     const res = await placePaperOrder({
+      accountId: activeId,
       currency: paperCurrency,
       symbol,
+      segment: payload.segment,
       side: payload.side,
       orderType: payload.orderType,
       quantity: payload.quantity,
@@ -904,12 +990,19 @@ export default function App() {
       stopLoss: payload.stopLoss ?? null,
       takeProfit: payload.takeProfit ?? null,
     });
-    setPaperAccount(res.account);
+    syncPaperSummaryForActive(res.account);
   }
 
   async function handleClosePaperPosition(targetSymbol: string, executionPrice: number) {
-    const res = await closePaperPosition(paperCurrency, targetSymbol, executionPrice);
-    setPaperAccount(res.account);
+    const activeId = paperAccountRef.current?.id;
+    const res = await closePaperPosition(
+      paperCurrency,
+      targetSymbol,
+      executionPrice,
+      undefined,
+      activeId
+    );
+    syncPaperSummaryForActive(res.account);
   }
 
   async function handleUpdatePaperProtection(
@@ -917,23 +1010,21 @@ export default function App() {
     stopLoss: number | null,
     takeProfit: number | null
   ) {
+    const activeId = paperAccountRef.current?.id;
     const updated = await updatePaperPositionProtection(
       paperCurrency,
       targetSymbol,
       stopLoss,
-      takeProfit
+      takeProfit,
+      activeId
     );
-    setPaperAccount(updated);
+    syncPaperSummaryForActive(updated);
   }
 
   async function handleCancelPaperOrder(orderId: string) {
-    const updated = await cancelPaperOrder(orderId, paperCurrency);
-    setPaperAccount(updated);
-  }
-
-  async function handleResetPaperAccount(initialBalance?: number) {
-    const updated = await resetPaperAccount(paperCurrency, initialBalance);
-    setPaperAccount(updated);
+    const activeId = paperAccountRef.current?.id;
+    const updated = await cancelPaperOrder(orderId, paperCurrency, activeId);
+    syncPaperSummaryForActive(updated);
   }
 
   // Keyboard shortcuts
@@ -1024,8 +1115,13 @@ export default function App() {
     void fetchAlerts()
       .then((list) => setAlerts(list))
       .catch(() => {});
-    void fetchPaperAccount(initialCurrency)
-      .then((acct) => setPaperAccount(acct))
+    void fetchPaperAccounts(auth.preferences.lastPaperAccountId)
+      .then((bundle) => {
+        setPaperAccounts(bundle.accounts);
+        setPaperAccount(bundle.activeAccount);
+        setPaperPresets(bundle.presets);
+        setPaperCurrency(bundle.activeAccount.currency);
+      })
       .catch(() => {});
   }
 
@@ -1060,6 +1156,8 @@ export default function App() {
     setDrawings([]);
     setActiveIndicators([]);
     setAlerts([]);
+    setPaperAccounts([]);
+    setPaperPresets([]);
     setPaperAccount(null);
     setPaperCurrency('INR');
     setPaperOpen(false);
@@ -1342,8 +1440,9 @@ export default function App() {
       <PaperTradingPanel
         open={paperOpen}
         loading={paperLoading}
-        currency={paperCurrency}
+        accounts={paperAccounts}
         account={paperAccount}
+        presets={paperPresets}
         currentSymbol={symbol}
         currentPrice={currentVisiblePrice}
         symbolQuoteCurrency={meta?.currency}
@@ -1352,12 +1451,15 @@ export default function App() {
         onSelectSymbol={(sym) => {
           handleSelectSymbol(sym);
         }}
-        onChangeCurrency={(curr) => void handleChangePaperCurrency(curr)}
+        onSelectAccount={(accountId) => void handleSelectPaperAccount(accountId)}
+        onCreateAccount={handleCreatePaperAccount}
+        onSaveAccountSettings={handleSavePaperAccountSettings}
+        onAdjustFunds={handleAdjustPaperFunds}
+        onResetAccountWithArchive={handleResetPaperWithArchive}
         onPlaceOrder={handlePlacePaperOrder}
         onClosePosition={handleClosePaperPosition}
         onUpdateProtection={handleUpdatePaperProtection}
         onCancelOrder={handleCancelPaperOrder}
-        onResetAccount={handleResetPaperAccount}
       />
     </div>
   );

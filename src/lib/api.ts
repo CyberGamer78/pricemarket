@@ -4,8 +4,12 @@ import type {
   AlertFrequency,
   AuthStatusResponse,
   AuthSuccessResponse,
+  BrokerPlanPreset,
+  BrokerageConfig,
   CandleApiResponse,
+  ChargePreviewResponse,
   PaperAccountState,
+  PaperAccountSummary,
   PaperCurrency,
   PaperOrder,
   PaperOrderSide,
@@ -13,6 +17,7 @@ import type {
   PriceAlert,
   SymbolSearchResult,
   Timeframe,
+  TradeSegment,
   UserPreferences,
 } from '../types/chart';
 
@@ -233,16 +238,112 @@ export async function deleteAlert(id: string): Promise<void> {
   });
 }
 
-export async function fetchPaperAccount(currency: PaperCurrency = 'INR'): Promise<PaperAccountState> {
-  const data = await apiFetch<{ account: PaperAccountState }>(
-    `/api/paper?currency=${encodeURIComponent(currency)}`
+export async function fetchPaperAccounts(accountId?: string): Promise<{
+  accounts: PaperAccountSummary[];
+  activeAccount: PaperAccountState;
+  presets: BrokerPlanPreset[];
+}> {
+  const qs = accountId ? `?accountId=${encodeURIComponent(accountId)}` : '';
+  return apiFetch<{
+    accounts: PaperAccountSummary[];
+    activeAccount: PaperAccountState;
+    presets: BrokerPlanPreset[];
+  }>(`/api/paper/accounts${qs}`);
+}
+
+export async function createPaperAccount(payload: {
+  name: string;
+  startingCapital: number;
+  currency?: PaperCurrency;
+  brokerageConfig?: BrokerageConfig;
+}): Promise<{ accounts: PaperAccountSummary[]; account: PaperAccountState }> {
+  return apiFetch<{ accounts: PaperAccountSummary[]; account: PaperAccountState }>(
+    '/api/paper/accounts',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
   );
+}
+
+export async function updatePaperAccountSettings(
+  accountId: string,
+  payload: {
+    name?: string;
+    brokerageConfig?: BrokerageConfig;
+  }
+): Promise<{ accounts: PaperAccountSummary[]; account: PaperAccountState }> {
+  return apiFetch<{ accounts: PaperAccountSummary[]; account: PaperAccountState }>(
+    `/api/paper/accounts/${encodeURIComponent(accountId)}/brokerage`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function adjustPaperAccountFunds(
+  accountId: string,
+  payload: {
+    type: 'deposit' | 'withdrawal';
+    amount: number;
+    note?: string;
+  }
+): Promise<{ accounts: PaperAccountSummary[]; account: PaperAccountState }> {
+  return apiFetch<{ accounts: PaperAccountSummary[]; account: PaperAccountState }>(
+    `/api/paper/accounts/${encodeURIComponent(accountId)}/funds`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function resetPaperAccountWithArchive(
+  accountId: string,
+  payload: {
+    startingCapital: number;
+    confirm: boolean;
+  }
+): Promise<{ accounts: PaperAccountSummary[]; account: PaperAccountState }> {
+  return apiFetch<{ accounts: PaperAccountSummary[]; account: PaperAccountState }>(
+    `/api/paper/accounts/${encodeURIComponent(accountId)}/reset`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function previewPaperCharges(payload: {
+  accountId?: string;
+  brokerageConfig?: BrokerageConfig;
+  segment: TradeSegment;
+  side: PaperOrderSide;
+  quantity: number;
+  price: number;
+}): Promise<ChargePreviewResponse> {
+  return apiFetch<ChargePreviewResponse>('/api/paper/charges/preview', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchPaperAccount(
+  currency: PaperCurrency = 'INR',
+  accountId?: string
+): Promise<PaperAccountState> {
+  const params = new URLSearchParams({ currency });
+  if (accountId) params.set('accountId', accountId);
+  const data = await apiFetch<{ account: PaperAccountState }>(`/api/paper?${params.toString()}`);
   return data.account;
 }
 
 export function placePaperOrder(payload: {
+  accountId?: string;
   currency: PaperCurrency;
   symbol: string;
+  segment?: TradeSegment;
   side: PaperOrderSide;
   orderType: PaperOrderType;
   quantity: number;
@@ -261,23 +362,27 @@ export function placePaperOrder(payload: {
 export function fillPaperOrder(
   orderId: string,
   currency: PaperCurrency,
-  executionPrice: number
+  executionPrice: number,
+  accountId?: string
 ): Promise<{ account: PaperAccountState; order: PaperOrder }> {
   return apiFetch<{ account: PaperAccountState; order: PaperOrder }>(
     `/api/paper/orders/${encodeURIComponent(orderId)}/fill`,
     {
       method: 'POST',
-      body: JSON.stringify({ currency, executionPrice }),
+      body: JSON.stringify({ currency, accountId, executionPrice }),
     }
   );
 }
 
 export async function cancelPaperOrder(
   orderId: string,
-  currency: PaperCurrency
+  currency: PaperCurrency,
+  accountId?: string
 ): Promise<PaperAccountState> {
+  const params = new URLSearchParams({ currency });
+  if (accountId) params.set('accountId', accountId);
   const data = await apiFetch<{ account: PaperAccountState }>(
-    `/api/paper/orders/${encodeURIComponent(orderId)}?currency=${encodeURIComponent(currency)}`,
+    `/api/paper/orders/${encodeURIComponent(orderId)}?${params.toString()}`,
     {
       method: 'DELETE',
     }
@@ -289,11 +394,12 @@ export function closePaperPosition(
   currency: PaperCurrency,
   symbol: string,
   executionPrice: number,
-  note?: string
+  note?: string,
+  accountId?: string
 ): Promise<{ account: PaperAccountState; order: PaperOrder }> {
   return apiFetch<{ account: PaperAccountState; order: PaperOrder }>('/api/paper/positions/close', {
     method: 'POST',
-    body: JSON.stringify({ currency, symbol, executionPrice, note }),
+    body: JSON.stringify({ currency, accountId, symbol, executionPrice, note }),
   });
 }
 
@@ -301,22 +407,24 @@ export async function updatePaperPositionProtection(
   currency: PaperCurrency,
   symbol: string,
   stopLoss: number | null,
-  takeProfit: number | null
+  takeProfit: number | null,
+  accountId?: string
 ): Promise<PaperAccountState> {
   const data = await apiFetch<{ account: PaperAccountState }>('/api/paper/positions/protection', {
     method: 'PATCH',
-    body: JSON.stringify({ currency, symbol, stopLoss, takeProfit }),
+    body: JSON.stringify({ currency, accountId, symbol, stopLoss, takeProfit }),
   });
   return data.account;
 }
 
 export async function resetPaperAccount(
   currency: PaperCurrency,
-  initialBalance?: number
+  initialBalance?: number,
+  accountId?: string
 ): Promise<PaperAccountState> {
   const data = await apiFetch<{ account: PaperAccountState }>('/api/paper/reset', {
     method: 'POST',
-    body: JSON.stringify({ currency, initialBalance }),
+    body: JSON.stringify({ currency, accountId, initialBalance }),
   });
   return data.account;
 }
